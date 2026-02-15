@@ -62,7 +62,7 @@ enum State{
     QINT,
     QFLOAT,
     QSTR,
-    QESC,
+    QSTRESC,
     QBOOL,
     QID,
     QOP(Op),
@@ -79,6 +79,8 @@ enum State{
     QUNL,
     QCOMMA
 }
+
+static ESCAPES: [u8;1] = [b'"'];
 
 fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
 
@@ -97,18 +99,32 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
     for (i,c) in text.bytes().enumerate() {
         match state {
             State::Q0 => match c {
-                b'0'..=b'9' => { state = State::QINT; begin=i; }
+                b'0'..=b'9' => { state = State::QINT; begin=i }
+                b'"' => { state = State::QSTR; begin=i+1 }
                 b'.' => state = State::QOP(Op::DOT),
+                b';' => tokens.push(Token::SEMI),
                 _=>()
             }
             State::QINT => match c {
                 b'0'..=b'9' => {}
                 b'.' => { state = State::QFLOAT }
-                _=>{ state = State::Q0; tokens.push(Token::INT(&text[begin..i])); }
+                _=>{ state = State::Q0; tokens.push(Token::INT(&text[begin..i]))}//make sure to replace with a Q0 call instead of Q0
             }
             State::QFLOAT => match c {
                 b'0'..=b'9' => {}
                 _=>{ state = State::Q0; tokens.push(Token::FLOAT(&text[begin..i]))}
+            }
+            State::QSTR => match c{
+                b'\\' => state = State::QSTRESC,
+                b'"' => { state = State::Q0; tokens.push(Token::STR(&text[begin..i]))}
+                _=>()
+            }
+            State::QSTRESC => {
+                if ESCAPES.contains(&c){
+                    state = State::QSTR
+                } else {
+                    panic!("Unrecognized Escape Character")
+                }
             }
             State::QOP(ref op) => match op {
                 Op::BAND => {
@@ -116,7 +132,7 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                         state = State::QLOP(Op::AND)
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::OP(Op::AND));
+                        tokens.push(Token::OP(Op::BAND))
                     }
                 }
                 Op::BOR => {
@@ -124,7 +140,7 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                         state = State::QLOP(Op::OR)
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::OP(Op::OR));
+                        tokens.push(Token::OP(Op::BOR))
                     }
                 },
                 Op::BXOR => {
@@ -132,15 +148,25 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                         state = State::QLOP(Op::XOR)
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::OP(Op::XOR));
+                        tokens.push(Token::OP(Op::BXOR))
                     }
                 },
-                Op::EQ => {
+                Op::BNOT => {
                     if c==b'='{
-                        state = State::QLOP(Op::EQ)
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::NEQ))
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::ASGN);
+                        tokens.push(Token::OP(Op::BNOT))
+                    }
+                }
+                Op::EQ => {
+                    if c==b'='{
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::EQ))
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::ASGN)
                     }
                 },
                 Op::GT => {
@@ -149,7 +175,7 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                         tokens.push(Token::OP(Op::GE))
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::OP(Op::GT));
+                        tokens.push(Token::OP(Op::GT))
                     }
                 },
                 Op::LT => {
@@ -158,19 +184,43 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                         tokens.push(Token::OP(Op::LE))
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::OP(Op::LT));
+                        tokens.push(Token::OP(Op::LT))
                     }
                 },
                 Op::DOT => match c {
                     b'0'..=b'9' => { state = State::QFLOAT; begin=i; }
-                    _=> { state = State::Q0; tokens.push(Token::OP(Op::DOT)); }
+                    _=> { state = State::Q0; tokens.push(Token::OP(Op::DOT)) }
                 }
                 _=>()
             }
             State::QLOP(ref op) => match op {
-                Op::AND =>{}
-                Op::OR =>{}
-                Op::XOR =>{}
+                Op::AND =>{
+                    if c==b'&'{
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::EAND))
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::AND))
+                    }
+                }
+                Op::OR =>{
+                    if c==b'|'{
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::EOR))
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::OR))
+                    }
+                }
+                Op::XOR =>{
+                    if c==b'^'{
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::EXOR))
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::XOR))
+                    }
+                }
                 _=>()
             }
             _=>println!("Unrecognized Token!")
