@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 
+#[derive(Clone)]
 enum Op{
     PLUS,
     MINUS,
@@ -26,6 +27,7 @@ enum Op{
     DOT
 }
 
+#[derive(Clone)]
 enum Token<'a> {
     INT(&'a str),
     FLOAT(&'a str),
@@ -43,9 +45,12 @@ enum Token<'a> {
     RPAREN,
     LBRACE,
     RBRACE,
+    LSQR,
+    RSQR,
     IF,
     UNL,
-    COMMA
+    COMMA,
+    COLON
 }
 
 fn main() {
@@ -62,21 +67,9 @@ enum State{
     QFLOAT,
     QSTR,
     QSTRESC,
-    QBOOL,
     QID,
     QOP(Op),
-    QLOP(Op),
-    QSEMI,
-    QSET,
-    QIN,
-    QBSLASH,
-    QLPAREN,
-    QRPAREN,
-    QLBRACE,
-    QRBRACE,
-    QIF,
-    QUNL,
-    QCOMMA
+    QLOP(Op)
 }
 
 static ESCAPES: [u8;1] = [b'"'];
@@ -113,16 +106,26 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                 b'>' => state = State::QOP(Op::GT),
                 b'<' => state = State::QOP(Op::LT),
                 b'=' => state = State::QOP(Op::EQ),
+                b'\\' => tokens.push(Token::BSLASH),
+                b'(' => tokens.push(Token::LPAREN),
+                b')' => tokens.push(Token::RPAREN),
+                b'{' => tokens.push(Token::LBRACE),
+                b'}' => tokens.push(Token::RBRACE),
+                b'[' => tokens.push(Token::LSQR),
+                b']' => tokens.push(Token::RSQR),
+                b',' => tokens.push(Token::COMMA),
+                b':' => tokens.push(Token::COLON),
+                b'A'..=b'Z'|b'_'..=b'z'=> { state = State::QID; begin=i}
                 _=>()
             }
             State::QINT => match c {
                 b'0'..=b'9' => {}
                 b'.' => { state = State::QFLOAT }
-                _=>{ state = State::Q0; tokens.push(Token::INT(&text[begin..i]))}//make sure to replace with a Q0 call instead of Q0
+                _=>{ state = break_state(c,&mut begin,i,&mut tokens); tokens.push(Token::INT(&text[begin..i]))}
             }
             State::QFLOAT => match c {
                 b'0'..=b'9' => {}
-                _=>{ state = State::Q0; tokens.push(Token::FLOAT(&text[begin..i]))}
+                _=>{ state = break_state(c,&mut begin,i,&mut tokens); tokens.push(Token::FLOAT(&text[begin..i]))}
             }
             State::QSTR => match c{
                 b'\\' => state = State::QSTRESC,
@@ -233,8 +236,48 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                 }
                 _=>()
             }
+            State::QID => match c {
+                b'0'..=b'9'|b'A'..=b'Z'|b'_'..=b'z' =>(),
+                _=>{
+                    state = break_state(c,&mut begin,i,&mut tokens);
+                    if let Some(key) = keywords.get(&text[begin..i]){
+                        tokens.push(key.clone())
+                    } else {
+                        tokens.push(Token::ID(&text[begin..i]))
+                    }
+                }
+            }
             _=>println!("Unrecognized Token!")
         }
     }
     tokens
+}
+
+fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> State{
+    match c {
+        b'"' => { *begin=i+1; State::QSTR }
+        b'.' => State::QOP(Op::DOT),
+        b';' => { tokens.push(Token::SEMI); State::Q0 },
+        b'+' => { tokens.push(Token::OP(Op::PLUS)); State::Q0 },
+        b'-' => { tokens.push(Token::OP(Op::MINUS)); State::Q0 },
+        b'/' => { tokens.push(Token::OP(Op::DIV)); State::Q0 },
+        b'*' => { tokens.push(Token::OP(Op::MULT)); State::Q0 },
+        b'!' => State::QOP(Op::NOT),
+        b'&' => State::QOP(Op::BAND),
+        b'|' => State::QOP(Op::BOR),
+        b'^' => State::QOP(Op::BXOR),
+        b'>' => State::QOP(Op::GT),
+        b'<' => State::QOP(Op::LT),
+        b'=' => State::QOP(Op::EQ),
+        b'\\' =>{ tokens.push(Token::BSLASH); State::Q0 }
+        b'(' => { tokens.push(Token::LPAREN); State::Q0 }
+        b')' => { tokens.push(Token::RPAREN); State::Q0 }
+        b'{' => { tokens.push(Token::LBRACE); State::Q0 }
+        b'}' => { tokens.push(Token::RBRACE); State::Q0 }
+        b'[' => { tokens.push(Token::LSQR); State::Q0 }
+        b']' => { tokens.push(Token::RSQR); State::Q0 }
+        b',' => { tokens.push(Token::COMMA); State::Q0 }
+        b':' => { tokens.push(Token::COLON); State::Q0 }
+        _=>State::Q0
+    }
 }
