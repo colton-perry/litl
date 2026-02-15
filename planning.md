@@ -14,7 +14,7 @@ add hindley-miller
 > statement   -> expr SEMI
 > expr        -> set | lambda | if | binary
 > set         -> SET ID ASGN expr (IN expr)
-> lambda      -> BSLASH LPAREN? args? RPAREN? LBRACE? expr RBRACE? (LPAREN expr RBRACE)*
+> lambda      -> BSLASH LPAREN? args? RPAREN? LBRACE? expr RBRACE? (LBRACE expr RBRACE)*
 > if          -> BR LPAREN expr RPAREN LBRACE expr RBRACE LBRACE expr RBRACE
 > binary      -> primary (OP primary)*
 > primary     -> application | literal | LPAREN expr RPAREN
