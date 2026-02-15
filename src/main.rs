@@ -66,8 +66,7 @@ enum State{
     QBOOL,
     QID,
     QOP(Op),
-    QLOP,
-    QEOP,
+    QLOP(Op),
     QSEMI,
     QSET,
     QIN,
@@ -99,37 +98,83 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
         match state {
             State::Q0 => match c {
                 b'0'..=b'9' => { state = State::QINT; begin=i; }
+                b'.' => state = State::QOP(Op::DOT),
                 _=>()
             }
             State::QINT => match c {
                 b'0'..=b'9' => {}
                 b'.' => { state = State::QFLOAT }
-                _=>{ state = break_num(c); tokens.push(Token::INT(&text[begin..i])); }
+                _=>{ state = State::Q0; tokens.push(Token::INT(&text[begin..i])); }
             }
             State::QFLOAT => match c {
                 b'0'..=b'9' => {}
-                _=>{ state = break_num(c); tokens.push(Token::FLOAT(&text[begin..i]))}
+                _=>{ state = State::Q0; tokens.push(Token::FLOAT(&text[begin..i]))}
             }
-            _=>()
+            State::QOP(ref op) => match op {
+                Op::BAND => {
+                    if c==b'&'{
+                        state = State::QLOP(Op::AND)
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::AND));
+                    }
+                }
+                Op::BOR => {
+                    if c==b'|'{
+                        state = State::QLOP(Op::OR)
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::OR));
+                    }
+                },
+                Op::BXOR => {
+                    if c==b'^'{
+                        state = State::QLOP(Op::XOR)
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::XOR));
+                    }
+                },
+                Op::EQ => {
+                    if c==b'='{
+                        state = State::QLOP(Op::EQ)
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::ASGN);
+                    }
+                },
+                Op::GT => {
+                    if c==b'='{
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::GE))
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::GT));
+                    }
+                },
+                Op::LT => {
+                    if c==b'='{
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::LE))
+                    } else {
+                        state = State::Q0;
+                        tokens.push(Token::OP(Op::LT));
+                    }
+                },
+                Op::DOT => match c {
+                    b'0'..=b'9' => { state = State::QFLOAT; begin=i; }
+                    _=> { state = State::Q0; tokens.push(Token::OP(Op::DOT)); }
+                }
+                _=>()
+            }
+            State::QLOP(ref op) => match op {
+                Op::AND =>{}
+                Op::OR =>{}
+                Op::XOR =>{}
+                _=>()
+            }
+            _=>println!("Unrecognized Token!")
         }
     }
     tokens
-}
-
-fn break_num(c: u8) -> State {
-    match c {
-        b'"' => return State::QSTR,
-        b'+' => return State::QOP(Op::PLUS),
-        b'*' => return State::QOP(Op::MULT),
-        b'-' => return State::QOP(Op::MINUS),
-        b'.' => return State::QOP(Op::DOT),
-        b'/' => return State::QOP(Op::DIV),
-        b'&' => return State::QOP(Op::BAND),
-        b'|' => return State::QOP(Op::BOR),
-        b'^' => return State::QOP(Op::BXOR),
-        b'=' => return State::QOP(Op::EQ),
-        b'!' => return State::QOP(Op::NOT),
-        _=>()
-    }
-    State::Q0
 }
