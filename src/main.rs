@@ -10,7 +10,6 @@ enum Op{
     BAND,
     BOR,
     BXOR,
-    BNOT,
     AND,
     OR,
     XOR,
@@ -103,6 +102,17 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                 b'"' => { state = State::QSTR; begin=i+1 }
                 b'.' => state = State::QOP(Op::DOT),
                 b';' => tokens.push(Token::SEMI),
+                b'+' => tokens.push(Token::OP(Op::PLUS)),
+                b'-' => tokens.push(Token::OP(Op::MINUS)),
+                b'/' => tokens.push(Token::OP(Op::DIV)),
+                b'*' => tokens.push(Token::OP(Op::MULT)),
+                b'!' => state = State::QOP(Op::NOT),
+                b'&' => state = State::QOP(Op::BAND),
+                b'|' => state = State::QOP(Op::BOR),
+                b'^' => state = State::QOP(Op::BXOR),
+                b'>' => state = State::QOP(Op::GT),
+                b'<' => state = State::QOP(Op::LT),
+                b'=' => state = State::QOP(Op::EQ),
                 _=>()
             }
             State::QINT => match c {
@@ -120,11 +130,11 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                 _=>()
             }
             State::QSTRESC => {
-                if ESCAPES.contains(&c){
-                    state = State::QSTR
+                state = if ESCAPES.contains(&c){
+                    State::QSTR
                 } else {
                     panic!("Unrecognized Escape Character")
-                }
+                };
             }
             State::QOP(ref op) => match op {
                 Op::BAND => {
@@ -151,13 +161,13 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                         tokens.push(Token::OP(Op::BXOR))
                     }
                 },
-                Op::BNOT => {
+                Op::NOT => {
                     if c==b'='{
                         state = State::Q0;
                         tokens.push(Token::OP(Op::NEQ))
                     } else {
                         state = State::Q0;
-                        tokens.push(Token::OP(Op::BNOT))
+                        tokens.push(Token::OP(Op::NOT))
                     }
                 }
                 Op::EQ => {
