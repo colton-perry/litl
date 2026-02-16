@@ -218,7 +218,7 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
                 Op::LT => {
                     if c==b'='{
                         tokens.push(Token::OP(Op::LE));
-                        state = break_state(c, &mut begin, i, &mut tokens)
+                        state = State::Q0
                     } else {
                         tokens.push(Token::OP(Op::LT));
                         state = break_state(c, &mut begin, i, &mut tokens)
