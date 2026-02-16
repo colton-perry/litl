@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::iter::Peekable;
 
 #[derive(Clone)]
 enum Op{
@@ -125,7 +126,7 @@ enum State{
 
 static ESCAPES: [u8;1] = [b'"'];
 
-fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
+fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
 
     let keywords = HashMap::from([
         ("true",Token::TRUE),
@@ -273,7 +274,7 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
             }
         }
     }
-    tokens
+    tokens.into_iter().peekable()
 }
 
 fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> State{
@@ -368,37 +369,28 @@ enum Number{
     Float(f64)
 }
 
-struct Parser<'a>{
-    tokens: Vec<Token<'a>>,
+struct Parser<'a,I> where I: Iterator<Item = Token<'a>>{
+    tokens: Peekable<I> ,
     pos: usize
 }
 
-impl Parser<'_> {
-    fn peek(&self) -> &Token<'_> {
-        self.tokens.get(self.pos).unwrap_or(&Token::EOF)
-    }
-
-    fn next(&mut self) -> Token<'_> {
-        let tok = self.tokens.get(self.pos).cloned().unwrap_or(Token::EOF);
-        self.pos += 1;
-        tok
-    }
+impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
     fn parse_list(&mut self) -> Expr {
         //parse an expression, expect colon, colon colon, or comma, parse, etc
         let first = self.parse_expression(0);
-        match self.next() {
-            Token::COLON => match self.peek() {
+        match self.tokens.next().unwrap_or(Token::EOF) {
+            Token::COLON => match self.tokens.peek().unwrap_or(&Token::EOF) {
                 Token::COLON => { self.pos+=1; Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: self.parse_expression(0)})))) }
                 _=> {
                     self.pos += 1;
                     let second = self.parse_expression(0);
-                    match self.peek() {
+                    match self.tokens.peek().unwrap_or(&Token::EOF) {
                         Token::RSQR => { self.pos+=1; Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) }))))}
                         _=> {
                             self.pos+=1;
                             let third = self.parse_expression(0);
-                            match self.next() {
+                            match self.tokens.next().unwrap_or(Token::EOF) {
                                 Token::RSQR=>(),
                                 _=>panic!("Unclosed Bracket in list declaration!")
                             }
@@ -413,13 +405,13 @@ impl Parser<'_> {
     }
 
     fn parse_prefix(&mut self) -> Expr {
-        match self.next() {
+        match self.tokens.next().unwrap_or(Token::EOF) {
             Token::INT(int) => Expr::Primary(Primary::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!"))))),
             Token::FLOAT(float) => Expr::Primary(Primary::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!"))))),
             Token::STR(s) => Expr::Primary(Primary::Literal(Literal::Str(String::from(s)))),
             Token::LSQR => {
                 let expr = self.parse_list();
-                match self.next() {
+                match self.tokens.next().unwrap_or(Token::EOF) {
                     Token::RSQR=>(),
                     _=>panic!("Unclosed Bracket in list declaration!")
                 }
