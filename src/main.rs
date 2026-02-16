@@ -4,31 +4,6 @@ use std::fs;
 use std::iter::Peekable;
 
 #[derive(Clone)]
-enum Op{
-    PLUS,
-    MINUS,
-    MULT,
-    DIV,
-    BAND,
-    BOR,
-    BXOR,
-    AND,
-    OR,
-    XOR,
-    NOT,
-    EQ,
-    NEQ,
-    GT,
-    LT,
-    GE,
-    LE,
-    EAND,
-    EOR,
-    EXOR,
-    DOT
-}
-
-#[derive(Clone)]
 enum Token<'a> {
     INT(&'a str),
     FLOAT(&'a str),
@@ -36,7 +11,6 @@ enum Token<'a> {
     TRUE,
     FALSE,
     ID(&'a str),
-    OP(Op),
     SEMI,
     SET,
     ASGN,
@@ -69,29 +43,6 @@ fn main() {
             Token::TRUE => String::from("Bool(true)"),
             Token::FALSE => String::from("Bool(false)"),
             Token::ID(id) => format!("Identifier({id})"),
-            Token::OP(op) => match op {
-                Op::AND => String::from("Operator(&&)"),
-                Op::BAND => String::from("Operator(&)"),
-                Op::BOR => String::from("Operator(|)"),
-                Op::BXOR => String::from("Operator(^)"),
-                Op::DIV => String::from("Operator(/)"),
-                Op::DOT => String::from("Operator(.)"),
-                Op::EAND => String::from("Operator(&&&)"),
-                Op::EOR => String::from("Operator(|||)"),
-                Op::EQ => String::from("Operator(==)"),
-                Op::EXOR => String::from("Operator(^^^)"),
-                Op::GE => String::from("Operator(>=)"),
-                Op::GT => String::from("Operator(>)"),
-                Op::LE => String::from("Operator(<=)"),
-                Op::LT => String::from("Operator(<)"),
-                Op::MINUS => String::from("Operator(-)"),
-                Op::MULT => String::from("Operator(*)"),
-                Op::NEQ => String::from("Operator(!=)"),
-                Op::NOT => String::from("Operator(!)"),
-                Op::OR => String::from("Operator(||)"),
-                Op::PLUS => String::from("Operator(+)"),
-                Op::XOR => String::from("Operator(^^)")
-            }
             Token::SEMI => String::from("Semicolon"),
             Token::SET => String::from("Set"),
             Token::ASGN => String::from("Assignment"),
@@ -120,8 +71,7 @@ enum State{
     QSTR,
     QSTRESC,
     QID,
-    QOP(Op),
-    QLOP(Op)
+    QSYMBOL,
 }
 
 static ESCAPES: [u8;1] = [b'"'];
@@ -164,103 +114,6 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
                     panic!("Unrecognized Escape Character")
                 };
             }
-            State::QOP(ref op) => match op {
-                Op::BAND => {
-                    if c==b'&'{
-                        state = State::QLOP(Op::AND)
-                    } else {
-                        tokens.push(Token::OP(Op::BAND));
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                }
-                Op::BOR => {
-                    if c==b'|'{
-                        state = State::QLOP(Op::OR)
-                    } else {
-                        tokens.push(Token::OP(Op::BOR));
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                },
-                Op::BXOR => {
-                    if c==b'^'{
-                        state = State::QLOP(Op::XOR)
-                    } else {
-                        tokens.push(Token::OP(Op::BXOR));
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                },
-                Op::NOT => {
-                    if c==b'='{
-                        tokens.push(Token::OP(Op::NEQ));
-                        state = State::Q0
-                    } else {
-                        tokens.push(Token::OP(Op::NOT));
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                }
-                Op::EQ => {
-                    if c==b'='{
-                        tokens.push(Token::OP(Op::EQ));
-                        state = State::Q0
-                    } else {
-                        tokens.push(Token::ASGN);
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                },
-                Op::GT => {
-                    if c==b'='{
-                        tokens.push(Token::OP(Op::GE));
-                        state = State::Q0
-                    } else {
-                        tokens.push(Token::OP(Op::GT));
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                },
-                Op::LT => {
-                    if c==b'='{
-                        tokens.push(Token::OP(Op::LE));
-                        state = State::Q0
-                    } else {
-                        tokens.push(Token::OP(Op::LT));
-                        state = break_state(c, &mut begin, i, &mut tokens)
-                    }
-                },
-                Op::DOT => match c {
-                    b'0'..=b'9' => { state = State::QFLOAT; begin=i-1; }
-                    _=> { state = State::Q0; tokens.push(Token::OP(Op::DOT)) }
-                }
-                _=>()
-            }
-            State::QLOP(ref op) => match op {
-                Op::AND =>{
-                    if c==b'&'{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::EAND))
-                    } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::AND))
-                    }
-                }
-                Op::OR =>{
-                    if c==b'|'{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::EOR))
-                    } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::OR))
-                    }
-                }
-                Op::XOR =>{
-                    if c==b'^'{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::EXOR))
-                    } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::XOR))
-                    }
-                }
-                _=>()
-            }
             State::QID => match c {
                 b'0'..=b'9'|b'A'..=b'Z'|b'_'..=b'z' =>(),
                 _=>{
@@ -272,6 +125,10 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
                     state = break_state(c,&mut begin,i,&mut tokens)
                 }
             }
+            State::QSYMBOL => match c {
+                b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|' => {}
+                _=>{ tokens.push(Token::ID(&text[begin..i])); state = break_state(c,&mut begin,i,&mut tokens) }
+            }
         }
     }
     tokens.into_iter().peekable()
@@ -280,18 +137,7 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
 fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> State{
     match c {
         b'"' => { *begin=i+1; State::QSTR }
-        b'.' => State::QOP(Op::DOT),
-        b'+' => { tokens.push(Token::OP(Op::PLUS)); State::Q0 },
-        b'-' => { tokens.push(Token::OP(Op::MINUS)); State::Q0 },
-        b'/' => { tokens.push(Token::OP(Op::DIV)); State::Q0 },
-        b'*' => { tokens.push(Token::OP(Op::MULT)); State::Q0 },
-        b'!' => State::QOP(Op::NOT),
-        b'&' => State::QOP(Op::BAND),
-        b'|' => State::QOP(Op::BOR),
-        b'^' => State::QOP(Op::BXOR),
-        b'>' => State::QOP(Op::GT),
-        b'<' => State::QOP(Op::LT),
-        b'=' => State::QOP(Op::EQ),
+        b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|' => { *begin=i; State::QSYMBOL },
         b'\\' =>{ tokens.push(Token::BSLASH); State::Q0 }
         b'(' => { tokens.push(Token::LPAREN); State::Q0 }
         b')' => { tokens.push(Token::RPAREN); State::Q0 }
@@ -325,7 +171,7 @@ enum Expr{
     },
     Binary{
         left: Box<Expr>,
-        op: Op,
+        op: String,
         right: Box<Expr>
     },
     Primary(Primary)
