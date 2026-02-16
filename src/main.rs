@@ -273,7 +273,6 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
             }
         }
     }
-    tokens.push(Token::EOF);
     tokens
 }
 
@@ -338,7 +337,8 @@ enum Args{
 
 enum Primary{
     Application{
-
+        id: String,
+        args: Option<Args>
     },
     Literal(Literal),
     Expr(Box<Expr>)
@@ -347,18 +347,17 @@ enum Primary{
 enum Literal{
     Number(Number),
     Str(String),
-    Bool(bool),
     List(Box<List>)
 }
 
 enum List{
     Range{
-        begin: Number,
-        end: Number,
-        step: Number
+        begin: Expr,
+        end: Expr,
+        step: Expr
     },
     Fill{
-        count: Number,
+        count: Expr,
         value: Expr
     },
     Values(Vec<Expr>)
@@ -369,6 +368,71 @@ enum Number{
     Float(f64)
 }
 
-fn parse(tokens: &Vec<Token>){
+struct Parser<'a>{
+    tokens: Vec<Token<'a>>,
+    pos: usize
+}
 
+impl Parser<'_> {
+    fn peek(&self) -> &Token<'_> {
+        self.tokens.get(self.pos).unwrap_or(&Token::EOF)
+    }
+
+    fn next(&mut self) -> Token<'_> {
+        let tok = self.tokens.get(self.pos).cloned().unwrap_or(Token::EOF);
+        self.pos += 1;
+        tok
+    }
+
+    fn parse_list(&mut self) -> Expr {
+        //parse an expression, expect colon, colon colon, or comma, parse, etc
+        let first = self.parse_expression(0);
+        match self.next() {
+            Token::COLON => match self.peek() {
+                Token::COLON => { self.pos+=1; Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: self.parse_expression(0)})))) }
+                _=> {
+                    self.pos += 1;
+                    let second = self.parse_expression(0);
+                    match self.peek() {
+                        Token::RSQR => { self.pos+=1; Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) }))))}
+                        _=> {
+                            self.pos+=1;
+                            let third = self.parse_expression(0);
+                            match self.next() {
+                                Token::RSQR=>(),
+                                _=>panic!("Unclosed Bracket in list declaration!")
+                            }
+                            Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third }))))
+                        }
+                    }
+                }
+            }
+
+            _=>panic!("Invalid Delimiter in list declaration!")
+        }
+    }
+
+    fn parse_prefix(&mut self) -> Expr {
+        match self.next() {
+            Token::INT(int) => Expr::Primary(Primary::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!"))))),
+            Token::FLOAT(float) => Expr::Primary(Primary::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!"))))),
+            Token::STR(s) => Expr::Primary(Primary::Literal(Literal::Str(String::from(s)))),
+            Token::LSQR => {
+                let expr = self.parse_list();
+                match self.next() {
+                    Token::RSQR=>(),
+                    _=>panic!("Unclosed Bracket in list declaration!")
+                }
+                expr
+            }
+        }
+    }
+
+    fn parse_expression(&mut self, min_bp: u8) -> Expr {
+
+    }
+}
+
+fn parse(tokens: &Vec<Token>){
+    
 }
