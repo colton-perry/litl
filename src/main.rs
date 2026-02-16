@@ -195,60 +195,60 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
                     if c==b'&'{
                         state = State::QLOP(Op::AND)
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::BAND))
+                        tokens.push(Token::OP(Op::BAND));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 }
                 Op::BOR => {
                     if c==b'|'{
                         state = State::QLOP(Op::OR)
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::BOR))
+                        tokens.push(Token::OP(Op::BOR));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 },
                 Op::BXOR => {
                     if c==b'^'{
                         state = State::QLOP(Op::XOR)
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::BXOR))
+                        tokens.push(Token::OP(Op::BXOR));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 },
                 Op::NOT => {
                     if c==b'='{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::NEQ))
+                        tokens.push(Token::OP(Op::NEQ));
+                        state = State::Q0
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::NOT))
+                        tokens.push(Token::OP(Op::NOT));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 }
                 Op::EQ => {
                     if c==b'='{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::EQ))
+                        tokens.push(Token::OP(Op::EQ));
+                        state = State::Q0
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::ASGN)
+                        tokens.push(Token::ASGN);
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 },
                 Op::GT => {
                     if c==b'='{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::GE))
+                        tokens.push(Token::OP(Op::GE));
+                        state = State::Q0
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::GT))
+                        tokens.push(Token::OP(Op::GT));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 },
                 Op::LT => {
                     if c==b'='{
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::LE))
+                        tokens.push(Token::OP(Op::LE));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     } else {
-                        state = State::Q0;
-                        tokens.push(Token::OP(Op::LT))
+                        tokens.push(Token::OP(Op::LT));
+                        state = break_state(c, &mut begin, i, &mut tokens)
                     }
                 },
                 Op::DOT => match c {
@@ -290,12 +290,12 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
             State::QID => match c {
                 b'0'..=b'9'|b'A'..=b'Z'|b'_'..=b'z' =>(),
                 _=>{
-                    state = break_state(c,&mut begin,i,&mut tokens);
                     if let Some(key) = keywords.get(&text[begin..i]){
                         tokens.push(key.clone())
                     } else {
                         tokens.push(Token::ID(&text[begin..i]))
                     }
+                    state = break_state(c,&mut begin,i,&mut tokens)
                 }
             }
         }
@@ -329,6 +329,7 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
         b']' => { tokens.push(Token::RSQR); State::Q0 }
         b',' => { tokens.push(Token::COMMA); State::Q0 }
         b':' => { tokens.push(Token::COLON); State::Q0 }
+        b'0'..=b'9' => { *begin=i; State::QINT }
         _=>State::Q0
     }
 }
