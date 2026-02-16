@@ -141,34 +141,7 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
     let mut begin: usize = 0;
     for (i,c) in text.bytes().enumerate() {
         match state {
-            State::Q0 => match c {
-                b'0'..=b'9' => { state = State::QINT; begin=i }
-                b'"' => { state = State::QSTR; begin=i+1 }
-                b'.' => state = State::QOP(Op::DOT),
-                b';' => tokens.push(Token::SEMI),
-                b'+' => tokens.push(Token::OP(Op::PLUS)),
-                b'-' => tokens.push(Token::OP(Op::MINUS)),
-                b'/' => tokens.push(Token::OP(Op::DIV)),
-                b'*' => tokens.push(Token::OP(Op::MULT)),
-                b'!' => state = State::QOP(Op::NOT),
-                b'&' => state = State::QOP(Op::BAND),
-                b'|' => state = State::QOP(Op::BOR),
-                b'^' => state = State::QOP(Op::BXOR),
-                b'>' => state = State::QOP(Op::GT),
-                b'<' => state = State::QOP(Op::LT),
-                b'=' => state = State::QOP(Op::EQ),
-                b'\\' => tokens.push(Token::BSLASH),
-                b'(' => tokens.push(Token::LPAREN),
-                b')' => tokens.push(Token::RPAREN),
-                b'{' => tokens.push(Token::LBRACE),
-                b'}' => tokens.push(Token::RBRACE),
-                b'[' => tokens.push(Token::LSQR),
-                b']' => tokens.push(Token::RSQR),
-                b',' => tokens.push(Token::COMMA),
-                b':' => tokens.push(Token::COLON),
-                b'A'..=b'Z'|b'_'..=b'z'=> { state = State::QID; begin=i}
-                _=>()
-            }
+            State::Q0 => state = break_state(c, &mut begin, i, &mut tokens),
             State::QINT => match c {
                 b'0'..=b'9' => {}
                 b'.' => { state = State::QFLOAT }
@@ -330,6 +303,7 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
         b',' => { tokens.push(Token::COMMA); State::Q0 }
         b':' => { tokens.push(Token::COLON); State::Q0 }
         b'0'..=b'9' => { *begin=i; State::QINT }
+        b'A'..=b'Z'|b'_'..=b'z'=> { *begin=i; State::QID }
         _=>State::Q0
     }
 }
