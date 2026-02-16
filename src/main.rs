@@ -307,3 +307,68 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
         _=>State::Q0
     }
 }
+
+enum Expr{
+    SetExpr{
+        id: String,
+        value: Box<Expr>,
+        in_expr: Option<Box<Expr>>
+    },
+    LambdaExpr{
+        args: Box<Args>,
+        expr: Vec<Expr>
+    },
+    IfExpr{
+        cond: Box<Expr>,
+        then: Box<Expr>,
+        other: Box<Expr>
+    },
+    Binary{
+        left: Box<Expr>,
+        op: Op,
+        right: Box<Expr>
+    },
+    Primary(Primary)
+}
+
+enum Args{
+    Single(Box<Expr>),
+    Multiple(Vec<Expr>)
+}
+
+enum Primary{
+    Application{
+
+    },
+    Literal(Literal),
+    Expr(Box<Expr>)
+}
+
+enum Literal{
+    Number(Number),
+    Str(String),
+    Bool(bool),
+    List(Box<List>)
+}
+
+enum List{
+    Range{
+        begin: Number,
+        end: Number,
+        step: Number
+    },
+    Fill{
+        count: Number,
+        value: Expr
+    },
+    Values(Vec<Expr>)
+}
+
+enum Number{
+    Int(i64),
+    Float(f64)
+}
+
+fn parse(tokens: &Vec<Token>){
+
+}
