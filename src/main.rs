@@ -50,7 +50,8 @@ enum Token<'a> {
     IF,
     UNL,
     COMMA,
-    COLON
+    COLON,
+    EOF
 }
 
 fn main() {
@@ -58,7 +59,57 @@ fn main() {
 
     let contents = fs::read_to_string(&args[1]).expect("Could not open the file!");
 
-    let tokens = lexer(&contents);
+    let tokens = lex(&contents);
+    for token in tokens{
+        let t = match token {
+            Token::INT(int) => format!("Integer({int})"),
+            Token::FLOAT(float) => format!("Float({float}"),
+            Token::STR(s) => format!("String(\"{s}\""),
+            Token::TRUE => String::from("Bool(true)"),
+            Token::FALSE => String::from("Bool(false)"),
+            Token::ID(id) => format!("Identifier({id})"),
+            Token::OP(op) => match op {
+                Op::AND => String::from("Operator(&&)"),
+                Op::BAND => String::from("Operator(&)"),
+                Op::BOR => String::from("Operator(|)"),
+                Op::BXOR => String::from("Operator(^)"),
+                Op::DIV => String::from("Operator(/)"),
+                Op::DOT => String::from("Operator(.)"),
+                Op::EAND => String::from("Operator(&&&)"),
+                Op::EOR => String::from("Operator(|||)"),
+                Op::EQ => String::from("Operator(==)"),
+                Op::EXOR => String::from("Operator(^^^)"),
+                Op::GE => String::from("Operator(>=)"),
+                Op::GT => String::from("Operator(>)"),
+                Op::LE => String::from("Operator(<=)"),
+                Op::LT => String::from("Operator(<)"),
+                Op::MINUS => String::from("Operator(-)"),
+                Op::MULT => String::from("Operator(*)"),
+                Op::NEQ => String::from("Operator(!=)"),
+                Op::NOT => String::from("Operator(!)"),
+                Op::OR => String::from("Operator(||)"),
+                Op::PLUS => String::from("Operator(+)"),
+                Op::XOR => String::from("Operator(^^)")
+            }
+            Token::SEMI => String::from("Semicolon"),
+            Token::SET => String::from("Set"),
+            Token::ASGN => String::from("Assignment"),
+            Token::IN => String::from("In"),
+            Token::BSLASH => String::from("Backslash"),
+            Token::LPAREN => String::from("Left Parenthesis"),
+            Token::RPAREN => String::from("Right Parenthesis"),
+            Token::LBRACE => String::from("Left Curly Brace"),
+            Token::RBRACE => String::from("Right Curly Brace"),
+            Token::LSQR => String::from("Left Square Bracket"),
+            Token::RSQR => String::from("Right Square Bracket"),
+            Token::IF => String::from("Branch(if)"),
+            Token::UNL => String::from("Branch(unless)"),
+            Token::COMMA => String::from(","),
+            Token::COLON => String::from(":"),
+            Token::EOF => String::from("END OF FILE")
+        };
+        println!("{t}");
+    }
 }
 
 enum State{
@@ -74,7 +125,7 @@ enum State{
 
 static ESCAPES: [u8;1] = [b'"'];
 
-fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
+fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
 
     let keywords = HashMap::from([
         ("true",Token::TRUE),
@@ -247,9 +298,9 @@ fn lexer<'a>(text: &'a String) -> Vec<Token<'a>> {
                     }
                 }
             }
-            _=>println!("Unrecognized Token!")
         }
     }
+    tokens.push(Token::EOF);
     tokens
 }
 
