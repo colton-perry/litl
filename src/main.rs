@@ -63,8 +63,8 @@ fn main() {
     for token in tokens{
         let t = match token {
             Token::INT(int) => format!("Integer({int})"),
-            Token::FLOAT(float) => format!("Float({float}"),
-            Token::STR(s) => format!("String(\"{s}\""),
+            Token::FLOAT(float) => format!("Float({float})"),
+            Token::STR(s) => format!("String(\"{s}\")"),
             Token::TRUE => String::from("Bool(true)"),
             Token::FALSE => String::from("Bool(false)"),
             Token::ID(id) => format!("Identifier({id})"),
@@ -172,15 +172,15 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
             State::QINT => match c {
                 b'0'..=b'9' => {}
                 b'.' => { state = State::QFLOAT }
-                _=>{ state = break_state(c,&mut begin,i,&mut tokens); tokens.push(Token::INT(&text[begin..i]))}
+                _=>{ tokens.push(Token::INT(&text[begin..i])); state = break_state(c,&mut begin,i,&mut tokens) }
             }
             State::QFLOAT => match c {
                 b'0'..=b'9' => {}
-                _=>{ state = break_state(c,&mut begin,i,&mut tokens); tokens.push(Token::FLOAT(&text[begin..i]))}
+                _=>{ tokens.push(Token::FLOAT(&text[begin..i])); state = break_state(c,&mut begin,i,&mut tokens) }
             }
             State::QSTR => match c{
                 b'\\' => state = State::QSTRESC,
-                b'"' => { state = State::Q0; tokens.push(Token::STR(&text[begin..i]))}
+                b'"' => { state = State::Q0; tokens.push(Token::STR(&text[begin..i])) }
                 _=>()
             }
             State::QSTRESC => {
@@ -252,7 +252,7 @@ fn lex<'a>(text: &'a String) -> Vec<Token<'a>> {
                     }
                 },
                 Op::DOT => match c {
-                    b'0'..=b'9' => { state = State::QFLOAT; begin=i; }
+                    b'0'..=b'9' => { state = State::QFLOAT; begin=i-1; }
                     _=> { state = State::Q0; tokens.push(Token::OP(Op::DOT)) }
                 }
                 _=>()
