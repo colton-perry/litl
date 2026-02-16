@@ -11,12 +11,13 @@ use pratt parser preferably, trad. recursive descent or precedent climbing maybe
 add hindley-miller
 
 > program     -> statement*
-> statement   -> expr SEMI
-> expr        -> set | lambda | if | binary
+> statement   -> expr | set SEMI
+> expr        -> lambda | if | binary
 > set         -> SET ID ASGN expr (IN expr)?
-> lambda      -> BSLASH LPAREN? args RPAREN? LBRACE? expr RBRACE? (LBRACE expr RBRACE)*
-> if          -> BR LPAREN expr RPAREN LBRACE expr RBRACE LBRACE expr RBRACE
-> binary      -> primary (OP primary)*
+> lambda      -> BSLASH LPAREN? (ID (COMMA ID)* )? RPAREN? LBRACE expr RBRACE (LBRACE expr RBRACE)*
+> if          -> BR LPAREN expr | set RPAREN LBRACE expr RBRACE LBRACE expr RBRACE
+> binary      -> unary (OP unary)*
+> unary       -> OP? primary
 > primary     -> application | literal | LPAREN expr RPAREN
 > application -> ID (LPAREN args RPAREN)*
 > args        -> expr (COMMA expr)*
