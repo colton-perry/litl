@@ -281,7 +281,6 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
     match c {
         b'"' => { *begin=i+1; State::QSTR }
         b'.' => State::QOP(Op::DOT),
-        b';' => { tokens.push(Token::SEMI); State::Q0 },
         b'+' => { tokens.push(Token::OP(Op::PLUS)); State::Q0 },
         b'-' => { tokens.push(Token::OP(Op::MINUS)); State::Q0 },
         b'/' => { tokens.push(Token::OP(Op::DIV)); State::Q0 },
@@ -302,6 +301,7 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
         b']' => { tokens.push(Token::RSQR); State::Q0 }
         b',' => { tokens.push(Token::COMMA); State::Q0 }
         b':' => { tokens.push(Token::COLON); State::Q0 }
+        b';' => { tokens.push(Token::SEMI); State::Q0 },
         b'0'..=b'9' => { *begin=i; State::QINT }
         b'A'..=b'Z'|b'_'..=b'z'=> { *begin=i; State::QID }
         _=>State::Q0
