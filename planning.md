@@ -14,7 +14,7 @@ add hindley-miller
 > statement   -> expr | set SEMI
 > expr        -> lambda | if | binary
 > set         -> SET ID ASGN expr (IN expr)?
-> lambda      -> BSLASH LPAREN? (ID (COMMA ID)* )? RPAREN? LBRACE expr RBRACE (LBRACE expr RBRACE)*
+> lambda      -> BSLASH LPAREN? (ID (COMMA ID)* )? RPAREN? LBRACE expr(SEMI expr)* RBRACE (LBRACE expr(SEMI expr)* RBRACE)*
 > if          -> BR LPAREN expr | set RPAREN LBRACE expr RBRACE LBRACE expr RBRACE
 > binary      -> unary (OP unary)*
 > unary       -> OP? primary | primary OP?

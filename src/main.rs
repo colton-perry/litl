@@ -190,6 +190,19 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
 }
 
 #[allow(dead_code)]
+enum Statement {
+    Set(Set),
+    Expr(Expr)
+}
+
+#[allow(dead_code)]
+struct Set {
+    id: String,
+    expr: Expr,
+    expr_in: Option<Expr>
+}
+
+#[allow(dead_code)]
 enum Expr {
     Application{
         func: Box<Expr>,
@@ -338,6 +351,29 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         }
     }
 
+    fn parse_set(&mut self) -> Set {
+        if let Some(Token::ID(id)) = self.tokens.peek() {
+            let id = *id;
+            self.tokens.next();
+            match self.tokens.peek().unwrap_or(&Token::EOF){
+                Token::ASGN => {
+                    let expr = self.parse_expression(0);
+                    let expr_in = match self.tokens.peek(){
+                        Some(Token::IN) => {
+                            self.tokens.next();
+                            Some(self.parse_expression(0))
+                        }
+                        _=>None
+                    };
+                    Set { id:id.to_string(), expr, expr_in}
+                }
+                tok=> panic!("Expected assignment operator (`=`), but found {:?} instead!",tok.string())
+            }
+        } else {
+                panic!("Expected identifier following `set`!")
+        }
+    }
+
     fn parse_expression(&mut self, min_bp: u8) -> Expr {
         let mut lhs = self.parse_unary();
 
@@ -435,6 +471,22 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             lhs = Expr::Application {func:Box::new(Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Infix }), arg:Box::new(rhs), form: Form::Function}
         }
         lhs
+    }
+
+    fn parse_statement(&mut self) -> Statement {
+        let mut s = match self.tokens.peek().unwrap_or(&Token::EOF) {
+            Token::SET => {
+                self.tokens.next();
+                Statement::Set(self.parse_set())
+            }
+            _=>{
+                Statement::Expr(self.parse_expression(0))
+            }
+        };
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::SEMI => { self.tokens.next(); s }
+            tok=> panic!("Expected semicolon(`;`) at end of statement, but found {:?} instead!",tok.string())
+        }
     }
 }
 
