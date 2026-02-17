@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::env;
+use std::ffi::c_float;
 use std::fs;
 use std::iter::Peekable;
 
@@ -178,7 +179,6 @@ enum Expr {
     },
     Primary(Primary)
 }
-
 
 enum Primary {
     Application{
@@ -378,7 +378,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 }
 
 fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
-    let parser = Parser{
+    let mut parser = Parser{
         tokens: tokens,
         pos: 0,
         prefix_table: HashMap::from([
@@ -396,4 +396,67 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
             ("!", Postfix{ lbp: 90})
         ])
     };
+    
+    print_expr(parser.parse_expression(0),"".to_string());
+}
+
+fn print_expr(expr: Expr,prefix:String){
+    match expr {
+        Expr::Prefix { op, right } => {
+            let new=prefix+"|   ";
+            println!("{new}Prefix:{op}");
+            let newer=new+"└── ";
+            print_expr(*right, newer);
+        }
+        Expr::Binary { left, op, right } => {
+            let new=prefix+"|   ";
+            println!("{new}Infix:{op}");
+            let newer=new.clone()+"├── ";
+            print_expr(*left, newer);
+            let newer=new+"└── ";
+            print_expr(*right, newer);
+        }
+        Expr::Postfix { op, left } => {
+            let new=prefix+"|   ";
+            println!("{new}Postfix:{op}");
+            let new=new+"└── ";
+            print_expr(*left, new);
+        }
+        Expr::Primary(primary) => match primary {
+            Primary::Expr(exp) => print_expr(*exp, prefix),
+            Primary::Application { func, arg } => {
+                print_expr(*func, prefix.clone()+"|   ");
+                print_expr(*arg, prefix+"|   ");
+            }
+            Primary::Identifier(id) => println!("{:?}Identifier:{id}",prefix+"|   "),
+            Primary::Literal(lit) => match lit {
+                Literal::None =>println!(),
+                Literal::Number(num) => match num {
+                    Number::Int(int) => println!("{:?}Integer:{int}",prefix+"|   "),
+                    Number::Float(float) => println!("{:?}Float:{float}",prefix+"|   ")
+                }
+                Literal::Str(s) => println!("{:?}Identifier:{s}",prefix+"|   "),
+                Literal::List(list) => match *list {
+                    List::Fill { count, value } => {
+                        let new=prefix+"|   ";
+                        println!("{new}List:Fill");
+                        let newer=new.clone()+"├── ";
+                        print_expr(count, newer);
+                        let newer=new+"└── ";
+                        print_expr(value, newer);
+                    }
+                    List::Range { begin, end, step} => {
+                        let new=prefix+"|   ";
+                        println!("{new}List:Range");
+                        let newer=new.clone()+"├── ";
+                        print_expr(begin, newer.clone());
+                        print_expr(end, newer);
+                        let newer=new+"└── ";
+                        print_expr(step, newer);
+                    }
+                    List::Values(_)  => println!("{:?}List:Values",prefix+"|   ")
+                }
+            }
+        }
+    }
 }
