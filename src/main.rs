@@ -254,8 +254,7 @@ struct Postfix {
 }
 
 struct Parser<'a,I> where I: Iterator<Item = Token<'a>>{
-    tokens: Peekable<I> ,
-    pos: usize,
+    tokens: Peekable<I>,
     prefix_table: HashMap<&'a str,Prefix>,
     infix_table: HashMap<&'a str,Infix>,
     postfix_table: HashMap<&'a str,Postfix>
@@ -266,15 +265,13 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
     fn parse_list(&mut self) -> Expr {
         let first = self.parse_expression(0);
         match self.tokens.next().unwrap_or(Token::EOF) {
-            Token::COLON => match self.tokens.peek().unwrap_or(&Token::EOF) {
-                Token::COLON => { self.pos+=1; Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: self.parse_expression(0)})))) }
+            Token::COLON => match self.tokens.next().unwrap_or(Token::EOF) {
+                Token::COLON => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: self.parse_expression(0)})))),
                 _=> {
-                    self.pos += 1;
                     let second = self.parse_expression(0);
-                    match self.tokens.peek().unwrap_or(&Token::EOF) {
-                        Token::RSQR => { self.pos+=1; Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) }))))}
+                    match self.tokens.next().unwrap_or(Token::EOF) {
+                        Token::RSQR => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) })))),
                         _=> {
-                            self.pos+=1;
                             let third = self.parse_expression(0);
                             match self.tokens.next().unwrap_or(Token::EOF) {
                                 Token::RSQR=>(),
@@ -401,7 +398,6 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
     let mut parser = Parser{
         tokens: tokens,
-        pos: 0,
         prefix_table: HashMap::from([
             ("!" , Prefix{ rbp:80 }),
             ("-", Prefix{ rbp:80 })
