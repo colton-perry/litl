@@ -17,7 +17,7 @@ add hindley-miller
 > lambda      -> BSLASH LPAREN? (ID (COMMA ID)* )? RPAREN? LBRACE expr RBRACE (LBRACE expr RBRACE)*
 > if          -> BR LPAREN expr | set RPAREN LBRACE expr RBRACE LBRACE expr RBRACE
 > binary      -> unary (OP unary)*
-> unary       -> OP? primary
+> unary       -> OP? primary | primary OP?
 > primary     -> application | literal | LPAREN expr RPAREN
 > application -> ID (LPAREN args RPAREN)*
 > args        -> expr (COMMA expr)*
