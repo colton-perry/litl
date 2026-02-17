@@ -510,7 +510,16 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
     };
     
     println!("Program");
-    print_expr(&parser.parse_expression(0),"",true);
+    match parser.parse_statement(){
+        Statement::Set(set) => {
+            print!("{:?}=",set.id);
+            print_expr(&set.expr, "", true);
+            if let Some(inex) = set.expr_in{ print_expr(&inex, "", true);}
+        }
+        Statement::Expr(expr) => {
+            print_expr(&expr, "", true);
+        }
+    }
 }
 
 #[allow(dead_code)]
