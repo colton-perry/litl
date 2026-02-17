@@ -435,14 +435,14 @@ fn print_expr(expr: Expr,prefix:String){
                 print_expr(*func, prefix.clone()+"|   ");
                 print_expr(*arg, prefix+"|   ");
             }
-            Primary::Identifier(id) => println!("{:?}Identifier:{id}",prefix+"|   "),
+            Primary::Identifier(id) => { let new = prefix+"|   ";println!("{new}Identifier:{id}") }
             Primary::Literal(lit) => match lit {
                 Literal::None =>println!(),
                 Literal::Number(num) => match num {
-                    Number::Int(int) => println!("{:?}Integer:{int}",prefix+"|   "),
-                    Number::Float(float) => println!("{:?}Float:{float}",prefix+"|   ")
+                    Number::Int(int) => { let new = prefix+"|   ";println!("{new}Integer:{int}") }
+                    Number::Float(float) => { let new = prefix+"|   ";println!("{new}Float:{float}") }
                 }
-                Literal::Str(s) => println!("{:?}Identifier:{s}",prefix+"|   "),
+                Literal::Str(s) => { let new = prefix+"|   ";println!("{new}String:{s}") }
                 Literal::List(list) => match *list {
                     List::Fill { count, value } => {
                         let new=prefix+"|   ";
@@ -461,7 +461,7 @@ fn print_expr(expr: Expr,prefix:String){
                         let newer=new+"└── ";
                         print_expr(step, newer);
                     }
-                    List::Values(_)  => println!("{:?}List:Values",prefix+"|   ")
+                    List::Values(_)  => { let new = prefix+"|   ";println!("{new}List:Values") }
                 }
             }
         }
