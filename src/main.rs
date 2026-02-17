@@ -423,64 +423,122 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
         ])
     };
     
-    print_expr(parser.parse_expression(0),"".to_string());
+    print_expr(&parser.parse_expression(0),"",true);
 }
 
 #[allow(dead_code)]
-fn print_expr(expr: Expr,prefix:String){
+fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
+    let connector = if is_last { "└── " } else { "├── " };
+
+    print!("{prefix}{connector}");
+
     match expr {
         Expr::Prefix { op, right } => {
-            println!("{prefix}Prefix:{op}");
-            let newer=prefix+"└── ";
-            print_expr(*right, newer);
+            println!("Prefix:{op}");
+
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
+
+            print_expr(right, &new_prefix, true);
         }
+
         Expr::Binary { left, op, right } => {
-            println!("{prefix}Infix:{op}");
-            let newer=prefix.clone()+"├── ";
-            print_expr(*left, newer);
-            let newer=prefix+"└── ";
-            print_expr(*right, newer);
+            println!("Infix:{op}");
+
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
+
+            print_expr(left, &new_prefix, false);
+            print_expr(right, &new_prefix, true);
         }
+
         Expr::Postfix { op, left } => {
-            println!("{prefix}Postfix:{op}");
-            let new=prefix+"└── ";
-            print_expr(*left, new);
+            println!("Postfix:{op}");
+
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
+
+            print_expr(left, &new_prefix, true);
         }
+
         Expr::Primary(primary) => match primary {
-            Primary::Expr(exp) => print_expr(*exp, prefix),
+            Primary::Expr(exp) => {
+                println!("Group");
+                let new_prefix = format!(
+                    "{}{}",
+                    prefix,
+                    if is_last { "    " } else { "│   " }
+                );
+                print_expr(exp, &new_prefix, true);
+            }
+
             Primary::Application { func, arg } => {
-                print_expr(*func, prefix.clone()+"├── ");
-                print_expr(*arg, prefix+"└── ");
+                println!("Application");
+
+                let new_prefix = format!(
+                    "{}{}",
+                    prefix,
+                    if is_last { "    " } else { "│   " }
+                );
+
+                print_expr(func, &new_prefix, false);
+                print_expr(arg, &new_prefix, true);
             }
-            Primary::Identifier(id) => println!("{prefix}Identifier:{id}"),
+
+            Primary::Identifier(id) => {
+                println!("Identifier:{id}");
+            }
+
             Primary::Literal(lit) => match lit {
-                Literal::None =>println!(),
+                Literal::None => println!("None"),
+
                 Literal::Number(num) => match num {
-                    Number::Int(int) => println!("{prefix}Integer:{int}"),
-                    Number::Float(float) => println!("{prefix}Float:{float}")
-                }
-                Literal::Str(s) => println!("{prefix}String:{s}"),
-                Literal::List(list) => match *list {
+                    Number::Int(int) => println!("Integer:{int}"),
+                    Number::Float(float) => println!("Float:{float}"),
+                },
+
+                Literal::Str(s) => println!("String:{s}"),
+
+                Literal::List(list) => match &**list {
                     List::Fill { count, value } => {
+                        println!("List:Fill");
 
-                        println!("{prefix}List:Fill");
-                        let newer=prefix.clone()+"├── ";
-                        print_expr(count, newer);
-                        let newer=prefix+"└── ";
-                        print_expr(value, newer);
-                    }
-                    List::Range { begin, end, step} => {
+                        let new_prefix = format!(
+                            "{}{}",
+                            prefix,
+                            if is_last { "    " } else { "│   " }
+                        );
 
-                        println!("{prefix}List:Range");
-                        let newer=prefix.clone()+"├── ";
-                        print_expr(begin, newer.clone());
-                        print_expr(end, newer);
-                        let newer=prefix+"└── ";
-                        print_expr(step, newer);
+                        print_expr(count, &new_prefix, false);
+                        print_expr(value, &new_prefix, true);
                     }
-                    List::Values(_)  => println!("{prefix}List:Values")
-                }
-            }
-        }
+
+                    List::Range { begin, end, step } => {
+                        println!("List:Range");
+
+                        let new_prefix = format!(
+                            "{}{}",
+                            prefix,
+                            if is_last { "    " } else { "│   " }
+                        );
+
+                        print_expr(begin, &new_prefix, false);
+                        print_expr(end, &new_prefix, false);
+                        print_expr(step, &new_prefix, true);
+                    }
+
+                    List::Values(_) => println!("List:Values"),
+                },
+            },
+        },
     }
 }
