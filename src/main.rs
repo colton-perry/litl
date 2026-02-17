@@ -29,6 +29,35 @@ enum Token<'a> {
     EOF
 }
 
+impl<'a> Token<'a> {
+    fn string(&self) -> String {
+        match self {
+            Token::INT(int) => format!("Integer({int})"),
+            Token::FLOAT(float) => format!("Float({float})"),
+            Token::STR(s) => format!("String(\"{s}\")"),
+            Token::TRUE => String::from("Bool(true)"),
+            Token::FALSE => String::from("Bool(false)"),
+            Token::ID(id) => format!("Identifier({id})"),
+            Token::SEMI => String::from("Semicolon"),
+            Token::SET => String::from("Set"),
+            Token::ASGN => String::from("Assignment"),
+            Token::IN => String::from("In"),
+            Token::BSLASH => String::from("Backslash"),
+            Token::LPAREN => String::from("Left Parenthesis"),
+            Token::RPAREN => String::from("Right Parenthesis"),
+            Token::LBRACE => String::from("Left Curly Brace"),
+            Token::RBRACE => String::from("Right Curly Brace"),
+            Token::LSQR => String::from("Left Square Bracket"),
+            Token::RSQR => String::from("Right Square Bracket"),
+            Token::IF => String::from("Branch(if)"),
+            Token::UNL => String::from("Branch(unless)"),
+            Token::COMMA => String::from(","),
+            Token::COLON => String::from(":"),
+            Token::EOF => String::from("END OF FILE")
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
 
@@ -134,30 +163,7 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
     }
 
     for token in tokens.clone(){
-        let t = match token {
-            Token::INT(int) => format!("Integer({int})"),
-            Token::FLOAT(float) => format!("Float({float})"),
-            Token::STR(s) => format!("String(\"{s}\")"),
-            Token::TRUE => String::from("Bool(true)"),
-            Token::FALSE => String::from("Bool(false)"),
-            Token::ID(id) => format!("Identifier({id})"),
-            Token::SEMI => String::from("Semicolon"),
-            Token::SET => String::from("Set"),
-            Token::ASGN => String::from("Assignment"),
-            Token::IN => String::from("In"),
-            Token::BSLASH => String::from("Backslash"),
-            Token::LPAREN => String::from("Left Parenthesis"),
-            Token::RPAREN => String::from("Right Parenthesis"),
-            Token::LBRACE => String::from("Left Curly Brace"),
-            Token::RBRACE => String::from("Right Curly Brace"),
-            Token::LSQR => String::from("Left Square Bracket"),
-            Token::RSQR => String::from("Right Square Bracket"),
-            Token::IF => String::from("Branch(if)"),
-            Token::UNL => String::from("Branch(unless)"),
-            Token::COMMA => String::from(","),
-            Token::COLON => String::from(":"),
-            Token::EOF => String::from("END OF FILE")
-        };
+        let t = token.string();
         println!("{t}");
     }
     tokens.into_iter().peekable()
@@ -266,19 +272,26 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         let first = self.parse_expression(0);
         match self.tokens.next().unwrap_or(Token::EOF) {
             Token::COLON => match self.tokens.next().unwrap_or(Token::EOF) {
-                Token::COLON => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: self.parse_expression(0)})))),
+                Token::COLON => {
+                    let second = self.parse_expression(0);
+                    match self.tokens.next().unwrap_or(Token::EOF) {
+                        Token::RSQR => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: second})))),
+                        tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
+                    }
+                }
                 _=> {
                     let second = self.parse_expression(0);
                     match self.tokens.next().unwrap_or(Token::EOF) {
                         Token::RSQR => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) })))),
-                        _=> {
+                        Token::COLON=> {
                             let third = self.parse_expression(0);
                             match self.tokens.next().unwrap_or(Token::EOF) {
                                 Token::RSQR=>(),
-                                _=>panic!("Unclosed Bracket in list declaration!")
+                                tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
                             };
                             Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third }))))
                         }
+                        tok=>{ println!("{:?}",tok.string()); panic!("Unexpected Delimiter!")}
                     }
                 }
             }
@@ -290,12 +303,12 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                     match self.tokens.next().unwrap_or(Token::EOF) {
                         Token::COMMA => (),
                         Token::RSQR => break,
-                        _=>panic!("Expected `,` or `]`, but recieved neither!")
+                        tok=>{ println!("{:?}",tok.string()); panic!("Expected `,` or `]`, but recieved neither!")}
                     };
                 }
                 Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Values(vals)))))
             }
-            _=>panic!("Invalid Delimiter in list declaration!")
+            tok=>{ println!("{:?}",tok.string()); panic!("Invalid Delimiter in list declaration!")}
         }
     }
 
@@ -312,7 +325,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 let expr = self.parse_expression(0);
                 match self.tokens.next().unwrap_or(Token::EOF) {
                     Token::RPAREN => (),
-                    _=>panic!("Unclosed Parentheses!")
+                    tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Parentheses!")}
                 };
                 expr
             }
@@ -371,7 +384,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         
                     match self.tokens.next().unwrap_or(Token::EOF){
                         Token::RPAREN =>(),
-                        _=>panic!("Unclosed Paretheses!")
+                        tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Paretheses!")}
                     };
                 }
                 _=>()
@@ -381,6 +394,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 Token::ID(id) if self.infix_table.contains_key(id) => *id,
                 _=> break
             };
+            println!("found an op");
             let Infix { lbp, rbp } = if let Some(infix) = self.infix_table.get(op){ infix } else { break };
 
             if *lbp < min_bp { break }
