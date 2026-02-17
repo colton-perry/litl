@@ -191,31 +191,21 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
 
 #[allow(dead_code)]
 enum Expr {
-    Binary{
-        left: Box<Expr>,
-        op: String,
-        right: Box<Expr>
-    },
-    Prefix{
-        op: String,
-        right: Box<Expr>
-    },
-    Postfix{
-        op: String,
-        left: Box<Expr>
-    },
-    Primary(Primary)
-}
-
-#[allow(dead_code)]
-enum Primary {
     Application{
         func: Box<Expr>,
-        arg: Box<Expr>
+        arg: Box<Expr>,
+        form: Form
     },
     Literal(Literal),
     Identifier(String),
     Expr(Box<Expr>)
+}
+
+enum Form {
+    Function,
+    Prefix,
+    Infix,
+    Postfix
 }
 
 #[allow(dead_code)]
@@ -278,14 +268,14 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         self.tokens.next();
                         let second = self.parse_expression(0);
                         match self.tokens.peek().unwrap_or(&Token::EOF) {
-                            Token::RSQR => {self.tokens.next(); Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: second}))))}
+                            Token::RSQR => {self.tokens.next(); Expr::Literal(Literal::List(Box::new(List::Fill{count: first, value: second})))}
                             tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
                         }
                     }
                     _=> {
                         let second = self.parse_expression(0);
                         match self.tokens.peek().unwrap_or(&Token::EOF) {
-                            Token::RSQR => {self.tokens.next(); Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) }))))}
+                            Token::RSQR => {self.tokens.next(); Expr::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Literal(Literal::Number(Number::Int(1))) })))}
                             Token::COLON=> {
                                 self.tokens.next();
                                 let third = self.parse_expression(0);
@@ -294,7 +284,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                                     tok=>{ print!("\n{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
                                 };
                                 self.tokens.next();
-                                Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third }))))
+                                Expr::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third })))
                             }
                             tok=>{ println!("{:?}",tok.string()); panic!("Unexpected Delimiter!")}
                         }
@@ -314,7 +304,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                     };
                     self.tokens.next();
                 }
-                Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Values(vals)))))
+                Expr::Literal(Literal::List(Box::new(List::Values(vals))))
             }
             tok=>{ println!("{:?}",tok.string()); panic!("Invalid Delimiter in list declaration!")}
         }
@@ -323,9 +313,9 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
     #[allow(dead_code)]
     fn parse_unary(&mut self) -> Expr {
         match self.tokens.next().unwrap_or(Token::EOF) {
-            Token::INT(int) => Expr::Primary(Primary::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!"))))),
-            Token::FLOAT(float) => Expr::Primary(Primary::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!"))))),
-            Token::STR(s) => Expr::Primary(Primary::Literal(Literal::Str(String::from(s)))),
+            Token::INT(int) => Expr::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!")))),
+            Token::FLOAT(float) => Expr::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!")))),
+            Token::STR(s) => Expr::Literal(Literal::Str(String::from(s))),
             Token::LSQR => {
                 self.parse_list()
             }
@@ -339,12 +329,12 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             }
             Token::ID(id) => {
                 if let Some(prefix) = self.prefix_table.get(id){
-                    Expr::Prefix { op: id.to_string(), right: Box::new(self.parse_expression(prefix.rbp)) }
+                    Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)), form: Form::Prefix }
                 } else {
-                    Expr::Primary(Primary::Identifier(id.to_string()))
+                    Expr::Identifier(id.to_string())
                 }
             }
-            _=>Expr::Primary(Primary::Literal(Literal::None))
+            _=>Expr::Literal(Literal::None)
         }
     }
 
@@ -358,7 +348,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         let op = *id;
                         self.tokens.next();
 
-                        lhs = Expr::Postfix { op: op.to_string(), left: Box::new(lhs) }
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Postfix }
                     }
                 }
             }
@@ -379,10 +369,11 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                     loop {
                         let arg = self.parse_expression(0);
 
-                        lhs = Expr::Primary(Primary::Application {
+                        lhs = Expr::Application {
                             func: Box::new(lhs),
                             arg: Box::new(arg),
-                        });
+                            form: Form::Function
+                        };
 
                         match self.tokens.peek().unwrap_or(&Token::EOF) {
                             &Token::COMMA => self.tokens.next(),
@@ -411,7 +402,37 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
             let rhs = self.parse_expression(*rbp);
 
-            lhs = Expr::Binary { left: Box::new(lhs), op: op.to_string(), right: Box::new(rhs) }
+            match lhs {
+                Expr::Literal(ref lit) => match lit {
+                    Literal::None => {
+                        match rhs {
+                            Expr::Literal(ref lit) => match lit {
+                                Literal::None => {
+                                    lhs = Expr::Identifier(op.to_string());
+                                    continue
+                                }
+                                _=>()
+                            }
+                            _=>()
+                        }
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(rhs), form: Form::Infix };
+                        continue
+                    }
+                    _=>()
+                }
+                _=>()
+            }
+            match rhs {
+                Expr::Literal(ref lit) => match lit {
+                    Literal::None => {
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Infix };
+                        continue
+                    }
+                    _=>()
+                }
+                _=>()
+            }
+            lhs = Expr::Application {func:Box::new(Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Infix }), arg:Box::new(rhs), form: Form::Function}
         }
         lhs
     }
@@ -447,45 +468,7 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
     print!("{prefix}{connector}");
 
     match expr {
-        Expr::Prefix { op, right } => {
-            println!("Prefix:{op}");
-
-            let new_prefix = format!(
-                "{}{}",
-                prefix,
-                if is_last { "    " } else { "│   " }
-            );
-
-            print_expr(right, &new_prefix, true);
-        }
-
-        Expr::Binary { left, op, right } => {
-            println!("Infix:{op}");
-
-            let new_prefix = format!(
-                "{}{}",
-                prefix,
-                if is_last { "    " } else { "│   " }
-            );
-
-            print_expr(left, &new_prefix, false);
-            print_expr(right, &new_prefix, true);
-        }
-
-        Expr::Postfix { op, left } => {
-            println!("Postfix:{op}");
-
-            let new_prefix = format!(
-                "{}{}",
-                prefix,
-                if is_last { "    " } else { "│   " }
-            );
-
-            print_expr(left, &new_prefix, true);
-        }
-
-        Expr::Primary(primary) => match primary {
-            Primary::Expr(exp) => {
+        Expr::Expr(exp) => {
                 println!("Group");
                 let new_prefix = format!(
                     "{}{}",
@@ -495,63 +478,68 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
                 print_expr(exp, &new_prefix, true);
             }
 
-            Primary::Application { func, arg } => {
-                println!("Application");
+        Expr::Application { func, arg , form} => {
+            let f = match form {
+                Form::Function => "",
+                Form::Infix => " - Infix",
+                Form::Prefix => " - Prefix",
+                Form::Postfix => " - Postfix"
+            };
+            println!("Application{f}");
 
-                let new_prefix = format!(
-                    "{}{}",
-                    prefix,
-                    if is_last { "    " } else { "│   " }
-                );
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
 
-                print_expr(func, &new_prefix, false);
-                print_expr(arg, &new_prefix, true);
-            }
+            print_expr(func, &new_prefix, false);
+            print_expr(arg, &new_prefix, true);
+        }
 
-            Primary::Identifier(id) => {
-                println!("Identifier:{id}");
-            }
+        Expr::Identifier(id) => {
+            println!("Identifier:{id}");
+        }
 
-            Primary::Literal(lit) => match lit {
-                Literal::None => println!("None"),
+        Expr::Literal(lit) => match lit {
+            Literal::None => println!("None"),
 
-                Literal::Number(num) => match num {
-                    Number::Int(int) => println!("Integer:{int}"),
-                    Number::Float(float) => println!("Float:{float}"),
-                },
+            Literal::Number(num) => match num {
+                Number::Int(int) => println!("Integer:{int}"),
+                Number::Float(float) => println!("Float:{float}"),
+            },
 
-                Literal::Str(s) => println!("String:{s}"),
+            Literal::Str(s) => println!("String:{s}"),
 
-                Literal::List(list) => match &**list {
-                    List::Fill { count, value } => {
-                        println!("List:Fill");
+            Literal::List(list) => match &**list {
+                List::Fill { count, value } => {
+                    println!("List:Fill");
 
-                        let new_prefix = format!(
-                            "{}{}",
-                            prefix,
-                            if is_last { "    " } else { "│   " }
-                        );
+                    let new_prefix = format!(
+                        "{}{}",
+                        prefix,
+                        if is_last { "    " } else { "│   " }
+                    );
 
-                        print_expr(count, &new_prefix, false);
-                        print_expr(value, &new_prefix, true);
-                    }
+                    print_expr(count, &new_prefix, false);
+                    print_expr(value, &new_prefix, true);
+                }
 
-                    List::Range { begin, end, step } => {
-                        println!("List:Range");
+                   List::Range { begin, end, step } => {
+                    println!("List:Range");
 
-                        let new_prefix = format!(
-                            "{}{}",
-                            prefix,
-                            if is_last { "    " } else { "│   " }
-                        );
+                    let new_prefix = format!(
+                        "{}{}",
+                        prefix,
+                        if is_last { "    " } else { "│   " }
+                    );
 
-                        print_expr(begin, &new_prefix, false);
-                        print_expr(end, &new_prefix, false);
-                        print_expr(step, &new_prefix, true);
-                    }
+                    print_expr(begin, &new_prefix, false);
+                    print_expr(end, &new_prefix, false);
+                    print_expr(step, &new_prefix, true);
+                }
 
-                    List::Values(_) => println!("List:Values"),
-                },
+                List::Values(_) => println!("List:Values"),
             },
         },
     }
