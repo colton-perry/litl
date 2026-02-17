@@ -270,41 +270,49 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
     fn parse_list(&mut self) -> Expr {
         let first = self.parse_expression(0);
-        match self.tokens.next().unwrap_or(Token::EOF) {
-            Token::COLON => match self.tokens.next().unwrap_or(Token::EOF) {
-                Token::COLON => {
-                    let second = self.parse_expression(0);
-                    match self.tokens.next().unwrap_or(Token::EOF) {
-                        Token::RSQR => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: second})))),
-                        tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
-                    }
-                }
-                _=> {
-                    let second = self.parse_expression(0);
-                    match self.tokens.next().unwrap_or(Token::EOF) {
-                        Token::RSQR => Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) })))),
-                        Token::COLON=> {
-                            let third = self.parse_expression(0);
-                            match self.tokens.next().unwrap_or(Token::EOF) {
-                                Token::RSQR=>(),
-                                tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
-                            };
-                            Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third }))))
+        match self.tokens.peek().unwrap_or(&Token::EOF) {
+            Token::COLON => { 
+                self.tokens.next(); 
+                match self.tokens.peek().unwrap_or(&Token::EOF) {
+                    Token::COLON => {
+                        self.tokens.next();
+                        let second = self.parse_expression(0);
+                        match self.tokens.peek().unwrap_or(&Token::EOF) {
+                            Token::RSQR => {self.tokens.next(); Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Fill{count: first, value: second}))))}
+                            tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
                         }
-                        tok=>{ println!("{:?}",tok.string()); panic!("Unexpected Delimiter!")}
+                    }
+                    _=> {
+                        let second = self.parse_expression(0);
+                        match self.tokens.peek().unwrap_or(&Token::EOF) {
+                            Token::RSQR => {self.tokens.next(); Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: Expr::Primary(Primary::Literal(Literal::Number(Number::Int(1)))) }))))}
+                            Token::COLON=> {
+                                self.tokens.next();
+                                let third = self.parse_expression(0);
+                                match self.tokens.peek().unwrap_or(&Token::EOF) {
+                                    Token::RSQR=>(),
+                                    tok=>{ print!("\n{:?}",tok.string()); panic!("Unclosed Bracket in list declaration!")}
+                                };
+                                self.tokens.next();
+                                Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third }))))
+                            }
+                            tok=>{ println!("{:?}",tok.string()); panic!("Unexpected Delimiter!")}
+                        }
                     }
                 }
             }
             Token::COMMA => {
+                self.tokens.next();
                 let mut vals = vec![first];
                 loop {
                     let val = self.parse_expression(0);
                     vals.push(val);
-                    match self.tokens.next().unwrap_or(Token::EOF) {
+                    match self.tokens.peek().unwrap_or(&Token::EOF) {
                         Token::COMMA => (),
                         Token::RSQR => break,
                         tok=>{ println!("{:?}",tok.string()); panic!("Expected `,` or `]`, but recieved neither!")}
                     };
+                    self.tokens.next();
                 }
                 Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Values(vals)))))
             }
@@ -394,7 +402,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 Token::ID(id) if self.infix_table.contains_key(id) => *id,
                 _=> break
             };
-            println!("found an op");
+
             let Infix { lbp, rbp } = if let Some(infix) = self.infix_table.get(op){ infix } else { break };
 
             if *lbp < min_bp { break }
