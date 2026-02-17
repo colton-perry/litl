@@ -64,7 +64,7 @@ fn main() {
     }
 }
 
-enum State{
+enum State {
     Q0,
     QINT,
     QFLOAT,
@@ -84,7 +84,8 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
         ("set",Token::SET),
         ("if",Token::IF),
         ("unless",Token::UNL),
-        ("in",Token::IN)
+        ("in",Token::IN),
+        ("=",Token::ASGN)
     ]);
 
     let mut state = State::Q0;
@@ -127,7 +128,14 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
             }
             State::QSYMBOL => match c {
                 b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|' => {}
-                _=>{ tokens.push(Token::ID(&text[begin..i])); state = break_state(c,&mut begin,i,&mut tokens) }
+                _=>{
+                    if let Some(key) = keywords.get(&text[begin..i]){
+                        tokens.push(key.clone())
+                    } else {
+                        tokens.push(Token::ID(&text[begin..i]))
+                    }
+                    state = break_state(c,&mut begin,i,&mut tokens)
+                }
             }
         }
     }
@@ -154,50 +162,42 @@ fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> Stat
     }
 }
 
-enum Expr{
-    SetExpr{
-        id: String,
-        value: Box<Expr>,
-        in_expr: Option<Box<Expr>>
-    },
-    LambdaExpr{
-        args: Box<Args>,
-        expr: Vec<Expr>
-    },
-    IfExpr{
-        cond: Box<Expr>,
-        then: Box<Expr>,
-        other: Box<Expr>
-    },
+enum Expr {
     Binary{
         left: Box<Expr>,
         op: String,
         right: Box<Expr>
     },
+    Prefix{
+        op: String,
+        right: Box<Expr>
+    },
+    Postfix{
+        op: String,
+        left: Box<Expr>
+    },
     Primary(Primary)
 }
 
-enum Args{
-    Single(Box<Expr>),
-    Multiple(Vec<Expr>)
-}
 
-enum Primary{
+enum Primary {
     Application{
-        id: String,
-        args: Option<Args>
+        func: Box<Expr>,
+        arg: Box<Expr>
     },
     Literal(Literal),
+    Identifier(String),
     Expr(Box<Expr>)
 }
 
-enum Literal{
+enum Literal {
     Number(Number),
     Str(String),
-    List(Box<List>)
+    List(Box<List>),
+    None
 }
 
-enum List{
+enum List {
     Range{
         begin: Expr,
         end: Expr,
@@ -210,20 +210,35 @@ enum List{
     Values(Vec<Expr>)
 }
 
-enum Number{
+enum Number {
     Int(i64),
     Float(f64)
 }
 
+struct Prefix {
+    rbp: u8
+}
+
+struct Infix {
+    lbp: u8,
+    rbp: u8
+}
+
+struct Postfix {
+    lbp: u8
+}
+
 struct Parser<'a,I> where I: Iterator<Item = Token<'a>>{
     tokens: Peekable<I> ,
-    pos: usize
+    pos: usize,
+    prefix_table: HashMap<&'a str,Prefix>,
+    infix_table: HashMap<&'a str,Infix>,
+    postfix_table: HashMap<&'a str,Postfix>
 }
 
 impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
     fn parse_list(&mut self) -> Expr {
-        //parse an expression, expect colon, colon colon, or comma, parse, etc
         let first = self.parse_expression(0);
         match self.tokens.next().unwrap_or(Token::EOF) {
             Token::COLON => match self.tokens.peek().unwrap_or(&Token::EOF) {
@@ -239,18 +254,30 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                             match self.tokens.next().unwrap_or(Token::EOF) {
                                 Token::RSQR=>(),
                                 _=>panic!("Unclosed Bracket in list declaration!")
-                            }
+                            };
                             Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Range { begin: first, end: second, step: third }))))
                         }
                     }
                 }
             }
-
+            Token::COMMA => {
+                let mut vals = vec![first];
+                loop {
+                    let val = self.parse_expression(0);
+                    vals.push(val);
+                    match self.tokens.next().unwrap_or(Token::EOF) {
+                        Token::COMMA => (),
+                        Token::RSQR => break,
+                        _=>panic!("Expected `,` or `]`, but recieved neither!")
+                    };
+                }
+                Expr::Primary(Primary::Literal(Literal::List(Box::new(List::Values(vals)))))
+            }
             _=>panic!("Invalid Delimiter in list declaration!")
         }
     }
 
-    fn parse_prefix(&mut self) -> Expr {
+    fn parse_unary(&mut self) -> Expr {
         match self.tokens.next().unwrap_or(Token::EOF) {
             Token::INT(int) => Expr::Primary(Primary::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!"))))),
             Token::FLOAT(float) => Expr::Primary(Primary::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!"))))),
@@ -260,17 +287,113 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 match self.tokens.next().unwrap_or(Token::EOF) {
                     Token::RSQR=>(),
                     _=>panic!("Unclosed Bracket in list declaration!")
-                }
+                };
                 expr
             }
+            Token::LPAREN => {
+                let expr = self.parse_expression(0);
+                match self.tokens.next().unwrap_or(Token::EOF) {
+                    Token::RPAREN => (),
+                    _=>panic!("Unclosed Parentheses!")
+                };
+                expr
+            }
+            Token::ID(id) => {
+                if let Some(prefix) = self.prefix_table.get(id){
+                    Expr::Prefix { op: id.to_string(), right: Box::new(self.parse_expression(prefix.rbp)) }
+                } else {
+                    Expr::Primary(Primary::Identifier(id.to_string()))
+                }
+            }
+            _=>Expr::Primary(Primary::Literal(Literal::None))
         }
     }
 
     fn parse_expression(&mut self, min_bp: u8) -> Expr {
+        let mut lhs = self.parse_unary();
 
+        loop {
+            if let Some(Token::ID(id)) = self.tokens.peek() {
+                if let Some(Postfix { lbp }) = self.postfix_table.get(id) {
+                    if *lbp >= min_bp {
+                        let op = *id;
+                        self.tokens.next();
+
+                        lhs = Expr::Postfix { op: op.to_string(), left: Box::new(lhs) }
+                    }
+                }
+            }
+            
+            
+            match self.tokens.peek().unwrap_or(&Token::EOF){
+                Token::LPAREN => {
+                    self.tokens.next();
+
+                    match self.tokens.peek().unwrap_or(&Token::EOF) { 
+                        &Token::RPAREN => {
+                            self.tokens.next();
+                            continue;
+                        }
+                        _=>()
+                    };
+
+                    loop {
+                        let arg = self.parse_expression(0);
+
+                        lhs = Expr::Primary(Primary::Application {
+                            func: Box::new(lhs),
+                            arg: Box::new(arg),
+                        });
+
+                        match self.tokens.peek().unwrap_or(&Token::EOF) {
+                            &Token::COMMA => self.tokens.next(),
+                            _=> break
+                        };
+                    }
+                        
+                    match self.tokens.next().unwrap_or(Token::EOF){
+                        Token::RPAREN =>(),
+                        _=>panic!("Unclosed Paretheses!")
+                    };
+                }
+                _=>()
+            };
+
+            let op = match self.tokens.peek().unwrap_or(&Token::EOF) {
+                Token::ID(id) if self.infix_table.contains_key(id) => *id,
+                _=> break
+            };
+            let Infix { lbp, rbp } = if let Some(infix) = self.infix_table.get(op){ infix } else { break };
+
+            if *lbp < min_bp { break }
+
+            self.tokens.next();
+
+            let rhs = self.parse_expression(*rbp);
+
+            lhs = Expr::Binary { left: Box::new(lhs), op: op.to_string(), right: Box::new(rhs) }
+        }
+        lhs
     }
 }
 
-fn parse(tokens: &Vec<Token>){
-    
+fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
+    let parser = Parser{
+        tokens: tokens,
+        pos: 0,
+        prefix_table: HashMap::from([
+            ("!" , Prefix{ rbp:80 }),
+            ("-", Prefix{ rbp:80 })
+        ]),
+        infix_table: HashMap::from([
+            ("+", Infix{ lbp:5,rbp:6}),
+            ("-", Infix{ lbp:5,rbp:6}),
+            ("*", Infix{ lbp:15,rbp:16}),
+            ("/", Infix{ lbp:15,rbp:16}),
+            (".", Infix{ lbp:150,rbp:150})
+        ]),
+        postfix_table: HashMap::from([
+            ("!", Postfix{ lbp: 90})
+        ])
+    };
 }
