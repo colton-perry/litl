@@ -113,6 +113,26 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
             }
         }
     }
+    match state {
+        State::Q0=>(),
+        State::QINT => tokens.push(Token::INT(&text[begin..])),
+        State::QFLOAT => tokens.push(Token::FLOAT(&text[begin..])),
+        State::QSTR => panic!("Nonterminated String Literal"),
+        State::QSTRESC => panic!("Escape At End Of File"),
+        State::QID => 
+        if let Some(key) = keywords.get(&text[begin..]){
+            tokens.push(key.clone())
+        } else {
+            tokens.push(Token::ID(&text[begin..]))
+        }
+        State::QSYMBOL => 
+        if let Some(key) = keywords.get(&text[begin..]){
+            tokens.push(key.clone())
+        } else {
+            tokens.push(Token::ID(&text[begin..]))
+        }
+    }
+    
     for token in tokens.clone(){
         let t = match token {
             Token::INT(int) => format!("Integer({int})"),
@@ -319,11 +339,6 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         let mut lhs = self.parse_unary();
 
         loop {
-            match self.tokens.peek() {
-                None=>break,
-                Some(_)=>()
-            }
-
             if let Some(Token::ID(id)) = self.tokens.peek() {
                 if let Some(Postfix { lbp }) = self.postfix_table.get(id) {
                     if *lbp >= min_bp {
