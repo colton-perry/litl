@@ -309,12 +309,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             Token::FLOAT(float) => Expr::Primary(Primary::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!"))))),
             Token::STR(s) => Expr::Primary(Primary::Literal(Literal::Str(String::from(s)))),
             Token::LSQR => {
-                let expr = self.parse_list();
-                match self.tokens.next().unwrap_or(Token::EOF) {
-                    Token::RSQR=>(),
-                    _=>panic!("Unclosed Bracket in list declaration!")
-                };
-                expr
+                self.parse_list()
             }
             Token::LPAREN => {
                 let expr = self.parse_expression(0);
@@ -423,6 +418,7 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
         ])
     };
     
+    println!("Program");
     print_expr(&parser.parse_expression(0),"",true);
 }
 
