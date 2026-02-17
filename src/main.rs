@@ -132,7 +132,7 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
             tokens.push(Token::ID(&text[begin..]))
         }
     }
-    
+
     for token in tokens.clone(){
         let t = match token {
             Token::INT(int) => format!("Integer({int})"),
@@ -430,58 +430,55 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
 fn print_expr(expr: Expr,prefix:String){
     match expr {
         Expr::Prefix { op, right } => {
-            let new=prefix+"|   ";
-            println!("{new}Prefix:{op}");
-            let newer=new+"└── ";
+            println!("{prefix}Prefix:{op}");
+            let newer=prefix+"└── ";
             print_expr(*right, newer);
         }
         Expr::Binary { left, op, right } => {
-            let new=prefix+"|   ";
-            println!("{new}Infix:{op}");
-            let newer=new.clone()+"├── ";
+            println!("{prefix}Infix:{op}");
+            let newer=prefix.clone()+"├── ";
             print_expr(*left, newer);
-            let newer=new+"└── ";
+            let newer=prefix+"└── ";
             print_expr(*right, newer);
         }
         Expr::Postfix { op, left } => {
-            let new=prefix+"|   ";
-            println!("{new}Postfix:{op}");
-            let new=new+"└── ";
+            println!("{prefix}Postfix:{op}");
+            let new=prefix+"└── ";
             print_expr(*left, new);
         }
         Expr::Primary(primary) => match primary {
             Primary::Expr(exp) => print_expr(*exp, prefix),
             Primary::Application { func, arg } => {
-                print_expr(*func, prefix.clone()+"|   ");
-                print_expr(*arg, prefix+"|   ");
+                print_expr(*func, prefix.clone()+"├── ");
+                print_expr(*arg, prefix+"└── ");
             }
-            Primary::Identifier(id) => { let new = prefix+"|   ";println!("{new}Identifier:{id}") }
+            Primary::Identifier(id) => println!("{prefix}Identifier:{id}"),
             Primary::Literal(lit) => match lit {
                 Literal::None =>println!(),
                 Literal::Number(num) => match num {
-                    Number::Int(int) => { let new = prefix+"|   ";println!("{new}Integer:{int}") }
-                    Number::Float(float) => { let new = prefix+"|   ";println!("{new}Float:{float}") }
+                    Number::Int(int) => println!("{prefix}Integer:{int}"),
+                    Number::Float(float) => println!("{prefix}Float:{float}")
                 }
-                Literal::Str(s) => { let new = prefix+"|   ";println!("{new}String:{s}") }
+                Literal::Str(s) => println!("{prefix}String:{s}"),
                 Literal::List(list) => match *list {
                     List::Fill { count, value } => {
-                        let new=prefix+"|   ";
-                        println!("{new}List:Fill");
-                        let newer=new.clone()+"├── ";
+
+                        println!("{prefix}List:Fill");
+                        let newer=prefix.clone()+"├── ";
                         print_expr(count, newer);
-                        let newer=new+"└── ";
+                        let newer=prefix+"└── ";
                         print_expr(value, newer);
                     }
                     List::Range { begin, end, step} => {
-                        let new=prefix+"|   ";
-                        println!("{new}List:Range");
-                        let newer=new.clone()+"├── ";
+
+                        println!("{prefix}List:Range");
+                        let newer=prefix.clone()+"├── ";
                         print_expr(begin, newer.clone());
                         print_expr(end, newer);
-                        let newer=new+"└── ";
+                        let newer=prefix+"└── ";
                         print_expr(step, newer);
                     }
-                    List::Values(_)  => { let new = prefix+"|   ";println!("{new}List:Values") }
+                    List::Values(_)  => println!("{prefix}List:Values")
                 }
             }
         }
