@@ -357,6 +357,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             self.tokens.next();
             match self.tokens.peek().unwrap_or(&Token::EOF){
                 Token::ASGN => {
+                    self.tokens.next();
                     let expr = self.parse_expression(0);
                     let expr_in = match self.tokens.peek(){
                         Some(Token::IN) => {
@@ -474,7 +475,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
     }
 
     fn parse_statement(&mut self) -> Statement {
-        let mut s = match self.tokens.peek().unwrap_or(&Token::EOF) {
+        let s = match self.tokens.peek().unwrap_or(&Token::EOF) {
             Token::SET => {
                 self.tokens.next();
                 Statement::Set(self.parse_set())
@@ -487,6 +488,14 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             Token::SEMI => { self.tokens.next(); s }
             tok=> panic!("Expected semicolon(`;`) at end of statement, but found {:?} instead!",tok.string())
         }
+    }
+
+    fn parse_tokens(&mut self) -> Vec<Statement> {
+        let mut s: Vec<Statement> = vec![];
+        while let Some(_) = self.tokens.peek(){
+            s.push(self.parse_statement());
+        }
+        s
     }
 }
 
@@ -510,14 +519,17 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
     };
     
     println!("Program");
-    match parser.parse_statement(){
-        Statement::Set(set) => {
-            print!("{:?}=",set.id);
-            print_expr(&set.expr, "", true);
-            if let Some(inex) = set.expr_in{ print_expr(&inex, "", true);}
-        }
-        Statement::Expr(expr) => {
-            print_expr(&expr, "", true);
+    for statement in parser.parse_tokens(){
+        match statement{
+            Statement::Set(set) => {
+                println!("{:?}=",set.id);
+                print_expr(&set.expr, "", true);
+                if let Some(inex) = set.expr_in{ print_expr(&inex, "", true);}
+            }
+            Statement::Expr(expr) => {
+                println!("Expression");
+                print_expr(&expr, "", true);
+            }
         }
     }
 }
