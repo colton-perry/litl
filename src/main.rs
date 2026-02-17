@@ -211,7 +211,14 @@ enum Expr {
     },
     Literal(Literal),
     Identifier(String),
+    If(If),
     Expr(Box<Expr>)
+}
+
+struct If {
+    cond: Box<Expr>,
+    then: Box<Expr>,
+    other: Box<Expr>
 }
 
 enum Form {
@@ -375,7 +382,54 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         }
     }
 
+    fn parse_lambda(&mut self) -> Expr {
+
+    }
+
+    fn parse_if(&mut self) -> Expr {
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::LPAREN => self.tokens.next(),
+            tok=> panic!("Expected Left Parenthesis(`(`) after `if`, but found {:?} instead!",tok.string())
+        };
+        let cond = Box::new(self.parse_expression(0));
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::RPAREN => self.tokens.next(),
+            tok=> panic!("Expected Right Parenthesis(`)`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::LBRACE => self.tokens.next(),
+            tok=> panic!("Expected Left Curly Brace(`{{`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        let then = Box::new(self.parse_expression(0));
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::RBRACE => self.tokens.next(),
+            tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::LBRACE => self.tokens.next(),
+            tok=> panic!("Expected Left Curly Brace(`{{`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        let other = Box::new(self.parse_expression(0));
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::RBRACE => self.tokens.next(),
+            tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        Expr::If(If { cond, then, other })
+    }
+
     fn parse_expression(&mut self, min_bp: u8) -> Expr {
+        match self.tokens.peek().unwrap_or(&Token::EOF) {
+            Token::BSLASH => {
+                self.tokens.next();
+                return self.parse_lambda();
+            }
+            Token::IF => {
+                self.tokens.next();
+                return self.parse_if();
+            }
+            _=>()
+        }
+
         let mut lhs = self.parse_unary();
 
         loop {
