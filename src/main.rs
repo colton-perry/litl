@@ -319,6 +319,11 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         let mut lhs = self.parse_unary();
 
         loop {
+            match self.tokens.peek() {
+                None=>break,
+                Some(_)=>()
+            }
+
             if let Some(Token::ID(id)) = self.tokens.peek() {
                 if let Some(Postfix { lbp }) = self.postfix_table.get(id) {
                     if *lbp >= min_bp {
