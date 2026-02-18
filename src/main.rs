@@ -213,26 +213,20 @@ struct Set {
 enum Expr {
     Application{
         func: Box<Expr>,
-        arg: Box<Expr>,
-        form: Form
+        arg: Box<Expr>
     },
     Literal(Literal),
     Identifier(String),
-    If(If),
+    If{
+        cond: Box<Expr>,
+        then: Box<Expr>,
+        other: Box<Expr>
+    },
+    Lambda{
+        param: String,
+        body: Box<Expr>
+    },
     Expr(Box<Expr>)
-}
-
-enum Form {
-    Function,
-    Prefix,
-    Infix,
-    Postfix
-}
-
-struct If {
-    cond: Box<Expr>,
-    then: Box<Expr>,
-    other: Box<Expr>
 }
 
 
@@ -365,6 +359,16 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)) }
                     }
                     
+                } else if let Some(infix) = self.infix_table.get(id) {
+                    match self.tokens.peek().unwrap_or(&Token::EOF){
+                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
+                        _=>Expr::Lambda{ param: "x".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(Expr::Identifier("x".to_string())) }), arg: Box::new(self.parse_expression(infix.rbp)) }) }
+                    }
+                } else if let Some(postfix) = self.postfix_table.get(id) {
+                    match self.tokens.peek().unwrap_or(&Token::EOF){
+                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
+                        _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(postfix.lbp)) }
+                    }
                 } else {
                     Expr::Identifier(id.to_string())
                 }
@@ -425,7 +429,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             Token::RBRACE => self.tokens.next(),
             tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
         };
-        Expr::If(If { cond: Box::new(Expr::Application { func: Box::new(Expr::Identifier("~".to_string())), arg: cond}), then, other })
+        Expr::If { cond: Box::new(Expr::Application { func: Box::new(Expr::Identifier("~".to_string())), arg: cond}), then, other }
     }
 
     fn parse_if(&mut self) -> Expr {
@@ -456,7 +460,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             Token::RBRACE => self.tokens.next(),
             tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
         };
-        Expr::If(If { cond, then, other })
+        Expr::If { cond, then, other }
     }
 
     fn parse_expression(&mut self, min_bp: u8) -> Expr {
@@ -547,7 +551,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                             }
                             _=>()
                         }
-                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(rhs) };
+                        lhs = Expr::Lambda{ param: "x".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(Expr::Identifier("x".to_string())) }), arg: Box::new(rhs) }) };
                         continue
                     }
                     _=>()
@@ -659,7 +663,7 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
             print_expr(arg, &new_prefix, true);
         }
 
-        Expr::If(f) => {
+        Expr::If{ cond, then, other} => {
             println!("If");
 
             let new_prefix = format!(
@@ -668,9 +672,22 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
                 if is_last { "    " } else { "│   " }
             );
 
-            print_expr(&f.cond, &new_prefix, false);
-            print_expr(&f.then, &new_prefix, false);
-            print_expr(&f.other, &new_prefix, true);
+            print_expr(cond, &new_prefix, false);
+            print_expr(then, &new_prefix, false);
+            print_expr(other, &new_prefix, true);
+        }
+
+        Expr::Lambda { param, body } => {
+            println!("Lambda");
+
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
+
+            print_expr(&Expr::Identifier(param.clone()), &new_prefix, false);
+            print_expr(body, &new_prefix, true);
         }
 
         Expr::Identifier(id) => {
