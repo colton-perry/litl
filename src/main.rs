@@ -130,7 +130,7 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
                 }
             }
             State::QSYMBOL => match c {
-                b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|' => {}
+                b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|'|b'~' => {}
                 _=>{
                     if let Some(key) = keywords.get(&text[begin..i]){
                         tokens.push(key.clone())
@@ -172,7 +172,7 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
 fn break_state(c: u8,begin: &mut usize,i: usize,tokens: &mut Vec<Token>) -> State{
     match c {
         b'"' => { *begin=i+1; State::QSTR }
-        b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|' => { *begin=i; State::QSYMBOL },
+        b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|'|b'~' => { *begin=i; State::QSYMBOL },
         b'\\' =>{ tokens.push(Token::BSLASH); State::Q0 }
         b'(' => { tokens.push(Token::LPAREN); State::Q0 }
         b')' => { tokens.push(Token::RPAREN); State::Q0 }
@@ -206,8 +206,7 @@ struct Set {
 enum Expr {
     Application{
         func: Box<Expr>,
-        arg: Box<Expr>,
-        form: Form
+        arg: Box<Expr>
     },
     Literal(Literal),
     Identifier(String),
@@ -221,12 +220,6 @@ struct If {
     other: Box<Expr>
 }
 
-enum Form {
-    Function,
-    Prefix,
-    Infix,
-    Postfix
-}
 
 #[allow(dead_code)]
 enum Literal {
@@ -349,7 +342,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             }
             Token::ID(id) => {
                 if let Some(prefix) = self.prefix_table.get(id){
-                    Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)), form: Form::Prefix }
+                    Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)) }
                 } else {
                     Expr::Identifier(id.to_string())
                 }
@@ -382,8 +375,35 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         }
     }
 
-    fn parse_lambda(&mut self) -> Expr {
-
+    fn parse_unl(&mut self) -> Expr {
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::LPAREN => self.tokens.next(),
+            tok=> panic!("Expected Left Parenthesis(`(`) after `if`, but found {:?} instead!",tok.string())
+        };
+        let cond = Box::new(self.parse_expression(0));
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::RPAREN => self.tokens.next(),
+            tok=> panic!("Expected Right Parenthesis(`)`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::LBRACE => self.tokens.next(),
+            tok=> panic!("Expected Left Curly Brace(`{{`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        let then = Box::new(self.parse_expression(0));
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::RBRACE => self.tokens.next(),
+            tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::LBRACE => self.tokens.next(),
+            tok=> panic!("Expected Left Curly Brace(`{{`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        let other = Box::new(self.parse_expression(0));
+        match self.tokens.peek().unwrap_or(&Token::EOF){
+            Token::RBRACE => self.tokens.next(),
+            tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
+        };
+        Expr::If(If { cond: Box::new(Expr::Application { func: Box::new(Expr::Identifier("~".to_string())), arg: cond}), then, other })
     }
 
     fn parse_if(&mut self) -> Expr {
@@ -419,13 +439,13 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
     fn parse_expression(&mut self, min_bp: u8) -> Expr {
         match self.tokens.peek().unwrap_or(&Token::EOF) {
-            Token::BSLASH => {
+            Token::UNL => {
                 self.tokens.next();
-                return self.parse_lambda();
+                return self.parse_unl()
             }
             Token::IF => {
                 self.tokens.next();
-                return self.parse_if();
+                return self.parse_if()
             }
             _=>()
         }
@@ -439,7 +459,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         let op = *id;
                         self.tokens.next();
 
-                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Postfix }
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs) }
                     }
                 }
             }
@@ -462,8 +482,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
                         lhs = Expr::Application {
                             func: Box::new(lhs),
-                            arg: Box::new(arg),
-                            form: Form::Function
+                            arg: Box::new(arg)
                         };
 
                         match self.tokens.peek().unwrap_or(&Token::EOF) {
@@ -506,7 +525,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                             }
                             _=>()
                         }
-                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(rhs), form: Form::Infix };
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(rhs) };
                         continue
                     }
                     _=>()
@@ -516,14 +535,14 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             match rhs {
                 Expr::Literal(ref lit) => match lit {
                     Literal::None => {
-                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Infix };
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs) };
                         continue
                     }
                     _=>()
                 }
                 _=>()
             }
-            lhs = Expr::Application {func:Box::new(Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs), form: Form::Infix }), arg:Box::new(rhs), form: Form::Function}
+            lhs = Expr::Application {func:Box::new(Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs) }), arg:Box::new(rhs) }
         }
         lhs
     }
@@ -557,7 +576,7 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
     let mut parser = Parser{
         tokens: tokens,
         prefix_table: HashMap::from([
-            ("!" , Prefix{ rbp:80 }),
+            ("~" , Prefix{ rbp:80 }),
             ("-", Prefix{ rbp:80 })
         ]),
         infix_table: HashMap::from([
@@ -596,23 +615,17 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
 
     match expr {
         Expr::Expr(exp) => {
-                println!("Group");
-                let new_prefix = format!(
-                    "{}{}",
-                    prefix,
-                    if is_last { "    " } else { "│   " }
-                );
-                print_expr(exp, &new_prefix, true);
-            }
+            println!("Group");
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
+            print_expr(exp, &new_prefix, true);
+        }
 
-        Expr::Application { func, arg , form} => {
-            let f = match form {
-                Form::Function => "",
-                Form::Infix => " - Infix",
-                Form::Prefix => " - Prefix",
-                Form::Postfix => " - Postfix"
-            };
-            println!("Application{f}");
+        Expr::Application { func, arg } => {
+            println!("Application");
 
             let new_prefix = format!(
                 "{}{}",
@@ -622,6 +635,20 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
 
             print_expr(func, &new_prefix, false);
             print_expr(arg, &new_prefix, true);
+        }
+
+        Expr::If(f) => {
+            println!("If");
+
+            let new_prefix = format!(
+                "{}{}",
+                prefix,
+                if is_last { "    " } else { "│   " }
+            );
+
+            print_expr(&f.cond, &new_prefix, false);
+            print_expr(&f.then, &new_prefix, false);
+            print_expr(&f.other, &new_prefix, true);
         }
 
         Expr::Identifier(id) => {
