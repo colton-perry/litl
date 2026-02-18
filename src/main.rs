@@ -530,7 +530,6 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 }
             }
             
-            
             match self.tokens.peek().unwrap_or(&Token::EOF){
                 Token::LPAREN => {
                     self.tokens.next();
@@ -561,6 +560,8 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         Token::RPAREN =>self.tokens.next(),
                         tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Paretheses!")}
                     };
+
+                    continue;
                 }
                 _=>()
             };
