@@ -463,20 +463,60 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         Expr::If { cond, then, other }
     }
 
-    fn parse_expression(&mut self, min_bp: u8) -> Expr {
+    fn parse_lambda(&mut self) -> Expr {
         match self.tokens.peek().unwrap_or(&Token::EOF) {
+            Token::ID(id) =>{
+                let id = *id;
+                self.tokens.next();
+                match self.tokens.peek().unwrap_or(&Token::EOF) {
+                    Token::COMMA => {
+                        self.tokens.next();
+                        Expr::Lambda { param: id.to_string(), body: Box::new(self.parse_lambda()) }
+                    }
+                    Token::RPAREN => {
+                        self.tokens.next();
+                        match self.tokens.peek().unwrap_or(&Token::EOF) {
+                            Token::LBRACE => {
+                                self.tokens.next();
+                                let expr = Expr::Lambda { param: id.to_string(), body: Box::new(self.parse_expression(0)) };
+                                match self.tokens.peek().unwrap_or(&Token::EOF) {
+                                    Token::RBRACE => self.tokens.next(),
+                                    tok=>panic!("Expected closing brace, but found {:?} instead!",tok.string())
+                                };
+                                expr
+                            }
+                            tok=>panic!("Expected Left Curly Bracy(`{{`), but found {:?}!",tok.string())
+                        }
+                    }
+                    tok=>panic!("Expected Right Parenthesis(`)`), or Comma(`,`), but found {:?}!",tok.string())
+                }
+            }
+            tok=>panic!("Expected Identifier at lambda declaration, but found {:?} instead!",tok.string())
+        }
+    }
+
+    fn parse_expression(&mut self, min_bp: u8) -> Expr {
+        let mut lhs = match self.tokens.peek().unwrap_or(&Token::EOF) {
             Token::UNL => {
                 self.tokens.next();
-                return self.parse_unl()
+                self.parse_unl()
             }
             Token::IF => {
                 self.tokens.next();
-                return self.parse_if()
+                self.parse_if()
             }
-            _=>()
-        }
-
-        let mut lhs = self.parse_unary();
+            Token::BSLASH => {
+                self.tokens.next();
+                match self.tokens.peek().unwrap_or(&Token::EOF) {
+                    Token::LPAREN => {
+                        self.tokens.next();
+                        self.parse_lambda()
+                    }
+                    tok=>panic!("Expected Left Parenthesis(`(`) at lambda declaration, but found {:?} instead!",tok.string())
+                }
+            }
+            _=>self.parse_unary()
+        };
 
         loop {
             if let Some(Token::ID(id)) = self.tokens.peek() {
