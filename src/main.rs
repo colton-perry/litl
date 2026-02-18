@@ -104,6 +104,13 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
             }
             State::QFLOAT => match c {
                 b'0'..=b'9' => {}
+                b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|'|b'~' => {
+                    if text.as_bytes()[i-1]==b'.'{
+                        tokens.push(Token::INT(&text[begin..i-1]));
+                        begin = i-1;
+                        state = State::QSYMBOL;
+                    }
+                }
                 _=>{ tokens.push(Token::FLOAT(&text[begin..i])); state = break_state(c,&mut begin,i,&mut tokens) }
             }
             State::QSTR => match c{
@@ -206,12 +213,20 @@ struct Set {
 enum Expr {
     Application{
         func: Box<Expr>,
-        arg: Box<Expr>
+        arg: Box<Expr>,
+        form: Form
     },
     Literal(Literal),
     Identifier(String),
     If(If),
     Expr(Box<Expr>)
+}
+
+enum Form {
+    Function,
+    Prefix,
+    Infix,
+    Postfix
 }
 
 struct If {
@@ -325,24 +340,31 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
 
     #[allow(dead_code)]
     fn parse_unary(&mut self) -> Expr {
-        match self.tokens.next().unwrap_or(Token::EOF) {
-            Token::INT(int) => Expr::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!")))),
-            Token::FLOAT(float) => Expr::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!")))),
-            Token::STR(s) => Expr::Literal(Literal::Str(String::from(s))),
+        match *self.tokens.peek().unwrap_or(&Token::EOF) {
+            Token::INT(int) => { self.tokens.next(); Expr::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!")))) }
+            Token::FLOAT(float) => { self.tokens.next(); Expr::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!")))) }
+            Token::STR(s) => { self.tokens.next(); Expr::Literal(Literal::Str(String::from(s))) }
             Token::LSQR => {
+                self.tokens.next();
                 self.parse_list()
             }
             Token::LPAREN => {
+                self.tokens.next();
                 let expr = self.parse_expression(0);
-                match self.tokens.next().unwrap_or(Token::EOF) {
-                    Token::RPAREN => (),
+                match self.tokens.peek().unwrap_or(&Token::EOF) {
+                    Token::RPAREN => self.tokens.next(),
                     tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Parentheses!")}
                 };
                 expr
             }
             Token::ID(id) => {
+                self.tokens.next();
                 if let Some(prefix) = self.prefix_table.get(id){
-                    Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)) }
+                    match self.tokens.peek().unwrap_or(&Token::EOF){
+                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
+                        _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)) }
+                    }
+                    
                 } else {
                     Expr::Identifier(id.to_string())
                 }
@@ -491,8 +513,8 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         };
                     }
                         
-                    match self.tokens.next().unwrap_or(Token::EOF){
-                        Token::RPAREN =>(),
+                    match self.tokens.peek().unwrap_or(&Token::EOF){
+                        Token::RPAREN =>self.tokens.next(),
                         tok=>{ println!("{:?}",tok.string()); panic!("Unclosed Paretheses!")}
                     };
                 }
