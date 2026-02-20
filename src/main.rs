@@ -369,6 +369,8 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
                         _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(postfix.lbp)) }
                     }
+                } else if id=="_" {
+                    Expr::Literal(Literal::None)
                 } else {
                     Expr::Identifier(id.to_string())
                 }
