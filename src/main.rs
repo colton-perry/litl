@@ -104,10 +104,21 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
             }
             State::QFLOAT => match c {
                 b'0'..=b'9' => {}
-                b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'..=b'/'|b'<'..=b'@'|b'^'|b'|'|b'~' => {
+                b'!'|b'#'..=b'\''|b'*'|b'+'|b'-'|b'/'|b'<'..=b'@'|b'^'|b'|'|b'~' => {
                     if text.as_bytes()[i-1]==b'.'{
                         tokens.push(Token::INT(&text[begin..i-1]));
                         begin = i-1;
+                        state = State::QSYMBOL;
+                    }
+                }
+                b'.' => {
+                    if text.as_bytes()[i-1]==b'.'{
+                        tokens.push(Token::INT(&text[begin..i-1]));
+                        begin = i-1;
+                        state = State::QSYMBOL;
+                    } else {
+                        tokens.push(Token::FLOAT(&text[begin..i]));
+                        begin = i;
                         state = State::QSYMBOL;
                     }
                 }
@@ -233,7 +244,7 @@ enum Expr {
 #[allow(dead_code)]
 enum Literal {
     Number(Number),
-    Str(String),
+    Char(char),
     List(Box<List>),
     None
 }
@@ -332,12 +343,20 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         }
     }
 
+    fn parse_string(&self, s: &str) -> Vec<Expr> {
+        let mut v: Vec<Expr> = vec![];
+        for c in s.chars() {
+            v.push(Expr::Literal(Literal::Char(c)))
+        }
+        v
+    }
+
     #[allow(dead_code)]
     fn parse_unary(&mut self) -> Expr {
         match *self.tokens.peek().unwrap_or(&Token::EOF) {
             Token::INT(int) => { self.tokens.next(); Expr::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!")))) }
             Token::FLOAT(float) => { self.tokens.next(); Expr::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!")))) }
-            Token::STR(s) => { self.tokens.next(); Expr::Literal(Literal::Str(String::from(s))) }
+            Token::STR(s) => { self.tokens.next(); Expr::Literal(Literal::List(Box::new(List::Values(self.parse_string(s))))) }
             Token::LSQR => {
                 self.tokens.next();
                 self.parse_list()
@@ -362,7 +381,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 } else if let Some(infix) = self.infix_table.get(id) {
                     match self.tokens.peek().unwrap_or(&Token::EOF){
                         Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
-                        _=>Expr::Lambda{ param: "x".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(Expr::Identifier("x".to_string())) }), arg: Box::new(self.parse_expression(infix.rbp)) }) }
+                        _=>Expr::Lambda{ param: "\\".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(Expr::Identifier("\\".to_string())) }), arg: Box::new(self.parse_expression(infix.rbp)) }) }
                     }
                 } else if let Some(_postfix) = self.postfix_table.get(id) {
                     match self.tokens.peek().unwrap_or(&Token::EOF){
@@ -534,6 +553,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             
             match self.tokens.peek().unwrap_or(&Token::EOF){
                 Token::LPAREN => {
+                    if 200 < min_bp { break }
                     self.tokens.next();
 
                     match self.tokens.peek().unwrap_or(&Token::EOF) { 
@@ -594,7 +614,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                             }
                             _=>()
                         }
-                        lhs = Expr::Lambda{ param: "x".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(Expr::Identifier("x".to_string())) }), arg: Box::new(rhs) }) };
+                        lhs = Expr::Lambda{ param: "\\".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(Expr::Identifier("\\".to_string())) }), arg: Box::new(rhs) }) };
                         continue
                     }
                     _=>()
@@ -645,18 +665,20 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
     let mut parser = Parser{
         tokens: tokens,
         prefix_table: HashMap::from([
-            ("!" , Prefix{ rbp:80 }),
-            ("-", Prefix{ rbp:80 })
+            ("!" , Prefix{ rbp:180 }),
+            ("-", Prefix{ rbp:180 })
         ]),
         infix_table: HashMap::from([
-            ("+", Infix{ lbp:5,rbp:6}),
-            ("-", Infix{ lbp:5,rbp:6}),
-            ("*", Infix{ lbp:15,rbp:16}),
-            ("/", Infix{ lbp:15,rbp:16}),
-            (".", Infix{ lbp:150,rbp:150})
+            ("+", Infix{ lbp:60,rbp:61}),
+            ("-", Infix{ lbp:60,rbp:61}),
+            ("*", Infix{ lbp:65,rbp:66}),
+            ("/", Infix{ lbp:65,rbp:66}),
+            (".", Infix{ lbp:150,rbp:150}),//compose
+            ("+>", Infix{ lbp:50,rbp:50 }),//cons
+            (".^", Infix{ lbp:210,rbp:210})//repetition
         ]),
         postfix_table: HashMap::from([
-            ("!", Postfix{ lbp: 90})
+            ("!", Postfix{ lbp: 90})//factorial
         ])
     };
     
@@ -745,7 +767,7 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
                 Number::Float(float) => println!("Float:{float}"),
             },
 
-            Literal::Str(s) => println!("String:{s}"),
+            Literal::Char(c) => println!("String:{c}"),
 
             Literal::List(list) => match &**list {
                 List::Fill { count, value } => {
