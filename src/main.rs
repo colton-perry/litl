@@ -355,8 +355,8 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 self.tokens.next();
                 if let Some(prefix) = self.prefix_table.get(id){
                     match self.tokens.peek().unwrap_or(&Token::EOF){
-                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
-                        _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(prefix.rbp)) }
+                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()+"u"),
+                        _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string()+"u")), arg: Box::new(self.parse_expression(prefix.rbp)) }
                     }
                     
                 } else if let Some(infix) = self.infix_table.get(id) {
@@ -364,10 +364,10 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
                         _=>Expr::Lambda{ param: "x".to_string(), body: Box::new(Expr::Application{ func: Box::new(Expr::Application{ func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(Expr::Identifier("x".to_string())) }), arg: Box::new(self.parse_expression(infix.rbp)) }) }
                     }
-                } else if let Some(postfix) = self.postfix_table.get(id) {
+                } else if let Some(_postfix) = self.postfix_table.get(id) {
                     match self.tokens.peek().unwrap_or(&Token::EOF){
-                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()),
-                        _=>Expr::Application { func: Box::new(Expr::Identifier(id.to_string())), arg: Box::new(self.parse_expression(postfix.lbp)) }
+                        Token::RPAREN|Token::COMMA|Token::EOF => Expr::Identifier(id.to_string()+"p"),
+                        tok=>panic!("Improper use of postfix operator {id} preceeding {:?}!",tok.string())
                     }
                 } else if id=="_" {
                     Expr::Literal(Literal::None)
@@ -527,7 +527,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                         let op = *id;
                         self.tokens.next();
 
-                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string())), arg: Box::new(lhs) }
+                        lhs = Expr::Application { func: Box::new(Expr::Identifier(op.to_string()+"p")), arg: Box::new(lhs) }
                     }
                 }
             }
@@ -573,7 +573,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
                 _=> break
             };
 
-            let Infix { lbp, rbp } = if let Some(infix) = self.infix_table.get(op){ infix } else { break };
+            let Infix { lbp, rbp } = if let Some(infix) = self.infix_table.get(op) { infix } else { break };
 
             if *lbp < min_bp { break }
 
@@ -645,7 +645,7 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
     let mut parser = Parser{
         tokens: tokens,
         prefix_table: HashMap::from([
-            ("~" , Prefix{ rbp:80 }),
+            ("!" , Prefix{ rbp:80 }),
             ("-", Prefix{ rbp:80 })
         ]),
         infix_table: HashMap::from([
