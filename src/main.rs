@@ -457,7 +457,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
             Token::RBRACE => self.tokens.next(),
             tok=> panic!("Expected Right Curly Brace(`}}`) after `if` condition, but found {:?} instead!",tok.string())
         };
-        Expr::If { cond: Box::new(Expr::Application { func: Box::new(Expr::Identifier("~".to_string())), arg: cond}), then, other }
+        Expr::If { cond: Box::new(Expr::Application { func: Box::new(Expr::Identifier("!u".to_string())), arg: cond}), then, other }
     }
 
     fn parse_if(&mut self) -> Expr {
