@@ -216,6 +216,7 @@ enum Statement {
 }
 
 #[allow(dead_code)]
+#[derive(Clone)]
 struct Set {
     id: String,
     expr: Expr,
@@ -1196,13 +1197,19 @@ impl Interpreter {
     }
 
     #[allow(dead_code,unused_variables)]
-    fn set(&mut self, Set { id, expr, expr_in }: Set) {
-        
+    fn set(&mut self, Set { id, expr, expr_in }: Set) -> Option<Value> {
+        if let Some(e)=expr_in{
+            let mut new=self.env.clone();
+            new.insert(id, self.eval(&self.env, &e));
+            Some(self.eval(&new, &e))
+        } else {
+            self.env.insert(id, self.eval(&self.env, &expr))
+        }
     }
 }
 
 fn interpret(statements: Vec<Statement>){
-    let interpreter = Interpreter{
+    let mut interpreter = Interpreter{
         prog: statements,
         env: [
             (String::from("+"),Value::Native(
@@ -1234,18 +1241,22 @@ fn interpret(statements: Vec<Statement>){
             )))
         ].into()
     };
-
-    let s=&interpreter.prog[0];
-    match s{
-        Statement::Expr(e) => {
-            match interpreter.eval(&interpreter.env, e){
-                Value::Char(c)=>println!("{c}"),
-                Value::Float(f)=>println!("{f}"),
-                Value::Int(i)=>println!("{i}"),
-                _=>panic!("ill do this later")
+    for i in 0..interpreter.prog.len(){
+        let s=&interpreter.prog[i];
+        match s{
+            Statement::Expr(e) => {
+                match interpreter.eval(&interpreter.env, e){
+                    Value::Char(c)=>println!("{c}"),
+                    Value::Float(f)=>println!("{f}"),
+                    Value::Int(i)=>println!("{i}"),
+                    _=>panic!("ill do this later")
+                }
+            }
+            Statement::Set(s) => {
+                println!("Assigned {:?}",s.id);
+                interpreter.set(s.clone());
             }
         }
-        Statement::Set(_) => panic!("come back later for this")
     }
     
 }
