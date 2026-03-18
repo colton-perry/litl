@@ -1208,37 +1208,43 @@ impl Interpreter {
     }
 }
 
+macro_rules! native_fn {
+    ($arg:ident => $body:expr) => {
+        Value::Native(std::rc::Rc::new(move |$arg: Value| {
+            $body
+        }))
+    };
+
+    ($arg:ident, $($rest:ident),+ => $body:expr) => {
+        Value::Native(std::rc::Rc::new(move |$arg: Value| {
+            let _captured = $arg.clone();
+            native_fn!($($rest),+ => {
+                let $arg = _captured.clone();
+                $body
+            })
+        }))
+    };
+}
+
+macro_rules! arithmetic_fn {
+    ($a:expr, $b:expr, $op:tt) => {
+        match ($a, $b) {
+            (Value::Int(i), Value::Int(j)) => Value::Int(i $op j),
+            (Value::Float(i), Value::Float(j)) => Value::Float(i $op j),
+            (Value::Int(i), Value::Float(j)) => Value::Float((i as f64) $op j),
+            (Value::Float(i), Value::Int(j)) => Value::Float(i $op (j as f64)),
+            (Value::Char(c), Value::Int(i)) => Value::Char((c as u8 $op i as u8) as char),
+            (Value::Char(c), Value::Char(ch)) => Value::Char((c as u8 $op ch as u8) as char),
+            _ => panic!("Type Mismatch!"),
+        }
+    };
+}
+
 fn interpret(statements: Vec<Statement>){
     let mut interpreter = Interpreter{
         prog: statements,
         env: [
-            (String::from("+"),Value::Native(
-                Rc::new(|a: Value| {
-                    Value::Native(
-                        Rc::new(move |b: Value| {
-                            match a {
-                                Value::Char(c)=> match b{
-                                    Value::Char(ch) => Value::Char((c as u8 + ch as u8) as char),
-                                    Value::Int(i) => Value::Char((c as u8 + i as u8) as char),
-                                    _=>panic!("Type Mismatch!")
-                                }
-                                Value::Int(i)=> match b{
-                                    Value::Int(n)=> Value::Int(i + n),
-                                    Value::Char(c)=> Value::Int(i + c as i64),
-                                    Value::Float(f)=> Value::Float(i as f64 + f),
-                                    _=>panic!("Type Mismatch!")
-                                }
-                                Value::Float(f)=>match b{
-                                    Value::Float(t)=>Value::Float(f+t),
-                                    Value::Int(i)=>Value::Float(f+i as f64),
-                                    _=>panic!("Type Mismatch!")
-                                }
-                                _=>panic!("Type Mismatch!")
-                            }
-                        }
-                    ))
-                }
-            )))
+            (String::from("+"), native_fn!(a, b => arithmetic_fn!(a, b, +)))
         ].into()
     };
     for i in 0..interpreter.prog.len(){
