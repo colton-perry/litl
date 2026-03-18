@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::iter::Peekable;
+use std::rc::Rc;
 
 #[derive(Clone)]
 enum Token<'a> {
@@ -64,7 +65,8 @@ fn main() {
     let contents = fs::read_to_string(&args[1]).expect("Could not open the file!");
 
     let tokens = lex(&contents);
-    parse(tokens);
+    let t = parse(tokens);
+    interpret(t);
 }
 
 enum State {
@@ -221,6 +223,7 @@ struct Set {
 }
 
 #[allow(dead_code)]
+#[derive(Clone)]
 enum Expr {
     Application{
         func: Box<Expr>,
@@ -242,6 +245,7 @@ enum Expr {
 
 
 #[allow(dead_code)]
+#[derive(Clone)]
 enum Literal {
     Number(Number),
     Char(char),
@@ -250,6 +254,7 @@ enum Literal {
 }
 
 #[allow(dead_code)]
+#[derive(Clone)]
 enum List {
     Range{
         begin: Expr,
@@ -264,6 +269,7 @@ enum List {
 }
 
 #[allow(dead_code)]
+#[derive(Clone)]
 enum Number {
     Int(i64),
     Float(f64)
@@ -661,7 +667,7 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
     }
 }
 
-fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
+fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>) -> Vec<Statement>{
     let mut parser = Parser{
         tokens: tokens,
         prefix_table: HashMap::from([
@@ -681,14 +687,14 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
             ("!", Postfix{ lbp: 90})//factorial
         ])
     };
-    
+    let p = parser.parse_tokens();
     println!("Program");
-    for statement in parser.parse_tokens(){
+    for statement in p.iter(){
         match statement{
             Statement::Set(set) => {
                 println!("{:?}=",set.id);
                 print_expr(&set.expr, "", true);
-                if let Some(inex) = set.expr_in{ print_expr(&inex, "", true);}
+                if let Some(inex) = &set.expr_in{ print_expr(&inex, "", true);}
             }
             Statement::Expr(expr) => {
                 println!("Expression");
@@ -696,6 +702,7 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>){
             }
         }
     }
+    p
 }
 
 #[allow(dead_code)]
@@ -801,4 +808,444 @@ fn print_expr(expr: &Expr, prefix: &str, is_last: bool) {
             },
         },
     }
+}
+
+#[derive(Clone)]
+enum Value {
+    Int(i64),
+    Float(f64),
+    Char(char),
+    Cons{
+        head: Box<Value>,
+        tail: Box<Value>
+    },
+    Closure{
+        p: String,
+        b: Expr,
+        env: HashMap<String,Value>
+    },
+    Native(Rc<dyn Fn(Value)->Value>),
+    Nil
+}
+
+struct Interpreter {
+    prog: Vec<Statement>,
+    env: HashMap<String, Value>
+}
+
+impl Interpreter {
+
+    fn cons(&self, vals: &Vec<Value>) -> Value {
+        let mut left=Value::Nil;
+        if vals.len() == 0 { return Value::Cons { head: Box::new(Value::Nil), tail: Box::new(Value::Nil) }}
+        for i in vals {
+            left = Value::Cons { head: Box::new(i.clone()), tail: Box::new(left) }
+        }
+        left
+    }
+
+    fn apply(&self, v1: Value, v2: Value) -> Value {
+        match v1 {
+            Value::Closure { p, b, mut env } => {
+                env.insert(p, v2);
+                self.eval(&env, &b)
+            }
+            Value::Native(f) => f(v2),
+            _=> panic!("Expected a function for an application!")
+        }
+    }
+
+    fn eval(& self, env: & HashMap<String,Value>, expr: &Expr) -> Value{
+        match expr {
+            Expr::Identifier(id) => {
+                if let Some(val) = env.get(id) {
+                    val.clone()
+                } else {
+                    panic!("Variable {id} used while it wasn't in scope! Did you forget to declare it beforehand?")
+                }
+            }
+            Expr::Literal(lit) => {
+                match lit {
+                    Literal::None => Value::Nil,
+                    Literal::Char(c) => Value::Char(*c),
+                    Literal::Number(num) => match num {
+                        Number::Int(i) => Value::Int(*i),
+                        Number::Float(f) => Value::Float(*f)
+                    }
+                    Literal::List(list) => match &**list {
+                        List::Fill { count, value } => {
+                            let c = match self.eval(env, &count) {
+                                Value::Int(i) => i,
+                                _=>panic!("Expected Integer type for count-based initialization!")
+                            };
+                            let v = self.eval(env, &value);
+                            self.cons(&vec![v;c.try_into().unwrap()])
+                        }
+                        List::Range { begin, end, step } => {
+                            match self.eval(env, &begin) {
+                                Value::Int(i) => match self.eval(env, &end) {
+                                    Value::Int(n)=> match self.eval(env, &step) {
+                                        Value::Int(t)=> {
+                                            let mut cval = i;
+                                            let mut left = Value::Nil;
+                                            while cval<n {
+                                                left = Value::Cons { head: Box::new(Value::Int(cval)), tail: Box::new(left) };
+                                                cval+=t;
+                                            }
+                                            left
+                                        }
+                                        Value::Float(f)=> {
+                                            let mut cval = i as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<n as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=f;
+                                            }
+                                            left
+
+                                        }
+                                        Value::Char(c)=> {
+                                            let mut cval = i;
+                                            let mut left = Value::Nil;
+                                            while cval<n {
+                                                left = Value::Cons { head: Box::new(Value::Int(cval)), tail: Box::new(left) };
+                                                cval+=c as i64;
+                                            }
+                                            left
+                                        }
+                                        Value::Nil=> {
+                                            let mut cval = i;
+                                            let mut left = Value::Nil;
+                                            while cval<n {
+                                                left = Value::Cons { head: Box::new(Value::Int(cval)), tail: Box::new(left) };
+                                                cval+=1;
+                                            }
+                                            left
+                                        }
+                                        _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                    }
+                                    Value::Float(f) => match self.eval(env, &step) {
+                                        Value::Int(t)=> {
+                                            let mut cval = i as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<f {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=t as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Float(l)=> {
+                                            let mut cval = i as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<f as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=l;
+                                            }
+                                            left
+
+                                        }
+                                        Value::Char(c)=> {
+                                            let mut cval = i as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<f as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=c as i64 as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Nil=> {
+                                            let mut cval = i as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<f {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=1.0;
+                                            }
+                                            left
+                                        }
+                                        _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                    }
+                                    Value::Char(c) => match self.eval(env, &step) {
+                                        Value::Int(t)=> {
+                                            let mut cval = i;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 {
+                                                left = Value::Cons { head: Box::new(Value::Int(cval)), tail: Box::new(left) };
+                                                cval+=t;
+                                            }
+                                            left
+                                        }
+                                        Value::Float(f)=> {
+                                            let mut cval = i as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=f;
+                                            }
+                                            left
+
+                                        }
+                                        Value::Char(c)=> {
+                                            let mut cval = i;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 {
+                                                left = Value::Cons { head: Box::new(Value::Int(cval)), tail: Box::new(left) };
+                                                cval+=c as i64;
+                                            }
+                                            left
+                                        }
+                                        Value::Nil=> {
+                                            let mut cval = i;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 {
+                                                left = Value::Cons { head: Box::new(Value::Int(cval)), tail: Box::new(left) };
+                                                cval+=1;
+                                            }
+                                            left
+                                        }
+                                        _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                    }
+                                    Value::Nil=>panic!("Sorry, infinite lists are not valid at the moment, come back later to see if it's changed!"),
+                                    _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                }
+                                Value::Float(f) => match self.eval(env, &end){
+                                    Value::Int(n)=> match self.eval(env, &step) {
+                                        Value::Int(t)=> {
+                                            let mut cval = f;
+                                            let mut left = Value::Nil;
+                                            while cval<n as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=t as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Float(f)=> {
+                                            let mut cval = f as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<n as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=f;
+                                            }
+                                            left
+
+                                        }
+                                        Value::Char(c)=> {
+                                            let mut cval = f;
+                                            let mut left = Value::Nil;
+                                            while cval<n as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=c as i64 as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Nil=> {
+                                            let mut cval = f;
+                                            let mut left = Value::Nil;
+                                            while cval<n as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=1.0;
+                                            }
+                                            left
+                                        }
+                                        _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                    }
+                                    Value::Float(l) => match self.eval(env, &step) {
+                                        Value::Int(t)=> {
+                                            let mut cval = f as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<l {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=t as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Float(t)=> {
+                                            let mut cval = f as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<f as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=t;
+                                            }
+                                            left
+
+                                        }
+                                        Value::Char(c)=> {
+                                            let mut cval = f as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<l as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=c as i64 as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Nil=> {
+                                            let mut cval = f as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<l {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=1.0;
+                                            }
+                                            left
+                                        }
+                                        _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                    }
+                                    Value::Char(c) => match self.eval(env, &step) {
+                                        Value::Int(t)=> {
+                                            let mut cval = f;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=t as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Float(f)=> {
+                                            let mut cval = f as f64;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=f;
+                                            }
+                                            left
+
+                                        }
+                                        Value::Char(c)=> {
+                                            let mut cval = f;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=c as i64 as f64;
+                                            }
+                                            left
+                                        }
+                                        Value::Nil=> {
+                                            let mut cval = f;
+                                            let mut left = Value::Nil;
+                                            while cval<c as i64 as f64 {
+                                                left = Value::Cons { head: Box::new(Value::Float(cval)), tail: Box::new(left) };
+                                                cval+=1.0;
+                                            }
+                                            left
+                                        }
+                                        _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                    }
+                                    Value::Nil=>panic!("Sorry, infinite lists are not valid at the moment, come back later to see if it's changed!"),
+                                    _=>panic!("Expected a value convertable to a number for range-based initialization!")
+                                },
+                                Value::Char(c) => {
+                                    match self.eval(env,&end) {
+                                        Value::Char(h) => {
+                                            let s = match self.eval(env,&step) {
+                                                Value::Char(r) => r,
+                                                Value::Int(n) => (n as u8).try_into().unwrap(),
+                                                Value::Nil=>1 as char,
+                                                _=>panic!("Char list must be incremented by an integer amount!")
+                                            };
+                                            let mut cval = c;
+                                            let mut left = Value::Nil;
+                                            while cval<h {
+                                                left = Value::Cons { head: Box::new(Value::Char(cval)), tail: Box::new(left) };
+                                                cval=(cval as u8 + s as u8) as char;
+                                            }
+                                             return left
+
+                                        }
+                                        _=>panic!("End value of a Char list must be a Char!")
+                                    };
+                                }
+                                _=>panic!("Expected char, float, or int for range-based initialization!")
+                            }
+                        }
+                        List::Values(v) => {
+                            let mut vals: Vec<Value> = vec![];
+                            for ex in v {
+                                vals.push(self.eval(env, &ex));
+                            }
+                            self.cons(&vals)
+                        }
+                    }
+                }
+            }
+            Expr::Application { func, arg } => {
+                let f = self.eval(env, &**func);
+                let a = self.eval(env, &**arg);
+                self.apply(f,a)
+            }
+            Expr::If { cond, then, other } => {
+                let c = self.eval(env, &**cond);
+                let t = self.eval(env, &**then);
+                let o = self.eval(env, &**other);
+                match c {
+                    Value::Char(h) => if h!='\0' { t } else { o }
+                    Value::Cons { head, tail } => match *head {
+                        Value::Nil => match *tail {
+                            Value::Nil => o,
+                            _=>t
+                        }
+                        _=>t
+                    }
+                    Value::Int(i) => if i>0 { t } else { o }
+                    Value::Float(f) => if f>0.0 { t } else { o }
+                    _=> panic!("Expected a condition!")
+                }
+            }
+            Expr::Expr(e) => self.eval(env, &e),
+            Expr::Lambda { param, body } => {
+                Value::Closure { p: param.clone(), b: *body.clone(), env: env.clone() }
+            }
+        }
+    }
+
+    #[allow(dead_code,unused_variables)]
+    fn set(&mut self, Set { id, expr, expr_in }: Set) {
+        
+    }
+}
+
+fn interpret(statements: Vec<Statement>){
+    let interpreter = Interpreter{
+        prog: statements,
+        env: [
+            (String::from("+"),Value::Native(
+                Rc::new(|a: Value| {
+                    Value::Native(
+                        Rc::new(move |b: Value| {
+                            match a {
+                                Value::Char(c)=> match b{
+                                    Value::Char(ch) => Value::Char((c as u8 + ch as u8) as char),
+                                    Value::Int(i) => Value::Char((c as u8 + i as u8) as char),
+                                    _=>panic!("Type Mismatch!")
+                                }
+                                Value::Int(i)=> match b{
+                                    Value::Int(n)=> Value::Int(i + n),
+                                    Value::Char(c)=> Value::Int(i + c as i64),
+                                    Value::Float(f)=> Value::Float(i as f64 + f),
+                                    _=>panic!("Type Mismatch!")
+                                }
+                                Value::Float(f)=>match b{
+                                    Value::Float(t)=>Value::Float(f+t),
+                                    Value::Int(i)=>Value::Float(f+i as f64),
+                                    _=>panic!("Type Mismatch!")
+                                }
+                                _=>panic!("Type Mismatch!")
+                            }
+                        }
+                    ))
+                }
+            )))
+        ].into()
+    };
+
+    let s=&interpreter.prog[0];
+    match s{
+        Statement::Expr(e) => {
+            match interpreter.eval(&interpreter.env, e){
+                Value::Char(c)=>println!("{c}"),
+                Value::Float(f)=>println!("{f}"),
+                Value::Int(i)=>println!("{i}"),
+                _=>panic!("ill do this later")
+            }
+        }
+        Statement::Set(_) => panic!("come back later for this")
+    }
+    
 }
