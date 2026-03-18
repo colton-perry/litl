@@ -672,7 +672,6 @@ fn parse<'a>(tokens: Peekable<impl Iterator<Item = Token<'a>>>) -> Vec<Statement
     let mut parser = Parser{
         tokens: tokens,
         prefix_table: HashMap::from([
-            ("!" , Prefix{ rbp:180 }),
             ("-", Prefix{ rbp:180 })
         ]),
         infix_table: HashMap::from([
@@ -1244,7 +1243,17 @@ fn interpret(statements: Vec<Statement>){
     let mut interpreter = Interpreter{
         prog: statements,
         env: [
-            (String::from("+"), native_fn!(a, b => arithmetic_fn!(a, b, +)))
+            (String::from("+"), native_fn!(a, b => arithmetic_fn!(a, b, +))),
+            (String::from("-"), native_fn!(a, b => arithmetic_fn!(a, b, -))),
+            (String::from("*"), native_fn!(a, b => arithmetic_fn!(a, b, *))),
+            (String::from("/"), native_fn!(a, b => arithmetic_fn!(a, b, /))),
+            (String::from("-u"), native_fn!(a => {
+                match a {
+                    Value::Int(i)=>Value::Int(-i),
+                    Value::Float(f)=>Value::Float(-f),
+                    _=>panic!("Type Mismatch!")
+                }
+            }))
         ].into()
     };
     for i in 0..interpreter.prog.len(){
@@ -1252,9 +1261,9 @@ fn interpret(statements: Vec<Statement>){
         match s{
             Statement::Expr(e) => {
                 match interpreter.eval(&interpreter.env, e){
-                    Value::Char(c)=>println!("{c}"),
-                    Value::Float(f)=>println!("{f}"),
-                    Value::Int(i)=>println!("{i}"),
+                    Value::Char(c)=>println!("Char: {c}"),
+                    Value::Float(f)=>println!("Float: {f}"),
+                    Value::Int(i)=>println!("Int: {i}"),
                     _=>panic!("ill do this later")
                 }
             }
