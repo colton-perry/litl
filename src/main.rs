@@ -363,7 +363,15 @@ impl<'a,I> Parser<'a,I> where I: Iterator<Item = Token<'a>>{
         match *self.tokens.peek().unwrap_or(&Token::EOF) {
             Token::INT(int) => { self.tokens.next(); Expr::Literal(Literal::Number(Number::Int(int.parse().expect("Integer Token but not an Integer!")))) }
             Token::FLOAT(float) => { self.tokens.next(); Expr::Literal(Literal::Number(Number::Float(float.parse().expect("Float Token but not a Float!")))) }
-            Token::STR(s) => { self.tokens.next(); Expr::Literal(Literal::List(Box::new(List::Values(self.parse_string(s))))) }
+            Token::STR(s) => {
+                self.tokens.next();
+                let string = self.parse_string(s);
+                if string.len()>1{
+                    Expr::Literal(Literal::List(Box::new(List::Values(string))))
+                } else {
+                    string[0].clone()
+                }
+            }
             Token::LSQR => {
                 self.tokens.next();
                 self.parse_list()
