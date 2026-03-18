@@ -111,6 +111,10 @@ fn lex<'a>(text: &'a String) -> Peekable<impl Iterator<Item = Token<'a>>> {
                         tokens.push(Token::INT(&text[begin..i-1]));
                         begin = i-1;
                         state = State::QSYMBOL;
+                    } else {
+                        tokens.push(Token::FLOAT(&text[begin..i]));
+                        begin = i;
+                        state = State::QSYMBOL;
                     }
                 }
                 b'.' => {
