@@ -1269,7 +1269,7 @@ fn interpret(statements: Vec<Statement>){
         match s{
             Statement::Expr(e) => {
                 match interpreter.eval(&interpreter.env, e){
-                    Value::Char(c)=>println!("Char: {c}"),
+                    Value::Char(c)=>println!("Char: {}",c.escape_default()),
                     Value::Float(f)=>println!("Float: {f}"),
                     Value::Int(i)=>println!("Int: {i}"),
                     _=>panic!("ill do this later")
