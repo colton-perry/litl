@@ -1240,8 +1240,8 @@ macro_rules! arithmetic_fn {
             (Value::Float(i), Value::Float(j)) => Value::Float(i $op j),
             (Value::Int(i), Value::Float(j)) => Value::Float((i as f64) $op j),
             (Value::Float(i), Value::Int(j)) => Value::Float(i $op (j as f64)),
-            (Value::Char(c), Value::Int(i)) => Value::Char((c as u8 $op i as u8) as char),
-            (Value::Char(c), Value::Char(ch)) => Value::Char((c as u8 $op ch as u8) as char),
+            (Value::Char(c), Value::Int(i)) => Value::Char((c as u8 as u64 $op i as u64) as u8 as char),
+            (Value::Char(c), Value::Char(ch)) => Value::Char((c as u8 as u64 $op ch as u8 as u64) as u8 as char),
             _ => panic!("Type Mismatch!"),
         }
     };
