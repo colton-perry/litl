@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::env;
+use std::fmt;
 use std::fs;
 use std::iter::Peekable;
 use std::rc::Rc;
@@ -228,7 +229,7 @@ struct Set {
 }
 
 #[allow(dead_code)]
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum Expr {
     Application{
         func: Box<Expr>,
@@ -250,7 +251,7 @@ enum Expr {
 
 
 #[allow(dead_code)]
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum Literal {
     Number(Number),
     Char(char),
@@ -259,7 +260,7 @@ enum Literal {
 }
 
 #[allow(dead_code)]
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum List {
     Range{
         begin: Expr,
@@ -274,7 +275,7 @@ enum List {
 }
 
 #[allow(dead_code)]
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 enum Number {
     Int(i64),
     Float(f64)
@@ -840,6 +841,30 @@ enum Value {
     Nil
 }
 
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Int(val) => f.debug_tuple("Int").field(val).finish(),
+            Value::Float(val) => f.debug_tuple("Float").field(val).finish(),
+            Value::Char(val) => f.debug_tuple("Char").field(val).finish(),
+            
+            Value::Cons { head, tail } => f.debug_struct("Cons")
+                .field("head", head)
+                .field("tail", tail)
+                .finish(),
+            Value::Closure { p, b, env } => f.debug_struct("Closure")
+                .field("p", p)
+                .field("b", b)
+                .field("env", env)
+                .finish(),
+                
+            Value::Native(_) => write!(f, "Native(<function>)"),
+            
+            Value::Nil => write!(f, "Nil"),
+        }
+    }
+}
+
 struct Interpreter {
     prog: Vec<Statement>,
     env: HashMap<String, Value>
@@ -863,7 +888,7 @@ impl Interpreter {
                 self.eval(&env, &b)
             }
             Value::Native(f) => f(v2),
-            _=> panic!("Expected a function for an application!")
+            _=> panic!("Expected a function for an application! {:?}",v1)
         }
     }
 
@@ -1264,6 +1289,40 @@ fn interpret(statements: Vec<Statement>){
                     Value::Int(i)=>Value::Int(-i),
                     Value::Float(f)=>Value::Float(-f),
                     _=>panic!("Type Mismatch!")
+                }})),
+            (String::from("!p"),native_fn!(a => {
+                match a {
+                    Value::Int(i)=>Value::Int((1..=i).product()),
+                    _=>panic!("Type Mismatch!")
+                }
+            })),
+            (String::from(".^"), native_fn!(a, b => {
+                match a {
+                    Value::Int(i)=> match b {
+                        Value::Closure { p, b, env }=>{
+                            let mut rhs = b.clone();
+                            for _ in 1..i {
+                                rhs = Expr::Application { func: Box::new(Expr::Lambda { param: p.clone(), body: Box::new(b.clone()) }), arg: Box::new(rhs) };
+                            }
+                            Value::Closure { p, b: rhs, env }
+                        }
+                        Value::Native(n) => {
+                            let mut rhs = n.clone(); 
+    
+                            for _ in 1..i {
+                                let current_f = rhs.clone();
+                                let original_f = n.clone();
+                                
+                                rhs = std::rc::Rc::new(move |a: Value| {
+                                    original_f(current_f(a))
+                                });
+                            }
+                            
+                            Value::Native(rhs)
+                        }
+                        _=>panic!("Type Mismatch! {:?}",b)
+                    }
+                    _=>panic!("Type Mismatch! {:?}",a)
                 }
             }))
         ].into()
@@ -1276,11 +1335,11 @@ fn interpret(statements: Vec<Statement>){
                     Value::Char(c)=>println!("Char: {}",c.escape_default()),
                     Value::Float(f)=>println!("Float: {f}"),
                     Value::Int(i)=>println!("Int: {i}"),
-                    _=>panic!("ill do this later")
+                    v=>panic!("ill do this later, Type: {:?}",v)
                 }
             }
             Statement::Set(s) => {
-                println!("Assigned {:?}",s.id);
+                println!("Assigned {:?} = {:?}",s.id,s.expr);
                 interpreter.set(s.clone());
             }
         }
